@@ -13,16 +13,19 @@ resource "google_container_cluster" "c" {
     services_secondary_range_name = "services"
   }
 
+  # Control plane locked down: no public IP endpoint. Reachable only through the DNS-based endpoint, which every call
+  # must authenticate against Google IAM (container.clusters.connect); `gcloud ... get-credentials --dns-endpoint`.
   private_cluster_config {
     enable_private_nodes    = true
-    enable_private_endpoint = false
+    enable_private_endpoint = true
   }
 
-  # Public control-plane endpoint so GitHub-hosted runners can deploy; access is IAM-gated.
-  master_authorized_networks_config {
-    cidr_blocks {
-      cidr_block   = "0.0.0.0/0"
-      display_name = "ci-and-admin (IAM protected)"
+  control_plane_endpoints_config {
+    dns_endpoint_config {
+      allow_external_traffic = true
+    }
+    ip_endpoints_config {
+      enabled = false
     }
   }
 

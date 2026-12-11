@@ -12,13 +12,13 @@ resource "google_monitoring_uptime_check_config" "app1" {
   period       = "60s"
   http_check {
     path         = "/actuator/health/readiness"
-    port         = 80
-    use_ssl      = false
-    validate_ssl = false
+    port         = 443
+    use_ssl      = true
+    validate_ssl = true
   }
   monitored_resource {
     type   = "uptime_url"
-    labels = { project_id = var.project_id, host = google_compute_global_address.gateway.address }
+    labels = { project_id = var.project_id, host = var.hostname }
   }
 }
 

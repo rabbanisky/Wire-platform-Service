@@ -20,13 +20,21 @@ main -> CI -> Build (Jib) -> Scan (Trivy) -> Sign (cosign) -> Stage (idle colour
 | 4 services x {blue,green} x 2 clusters, HPA, PDB, NetworkPolicy | `deploy/scripts/deploy.sh` |
 | OTel collector -> Google Managed Prometheus (+ Grafana Cloud when credentials exist) | `deploy/scripts/observability.sh` |
 
-No domain: the public entry point is `http://<wire-gateway-ip>` (plain HTTP, POC only). Only `/`, `/app.js`, `/app.css`, `/api/*` and
-`/actuator/health/readiness` are routed by the Gateway; `/actuator/prometheus` is never exposed.
+Public entry point: **https://app.wireplatformservice.com** (Cloud DNS zone `wireplatformservice-com`; Terraform adds the A record to the
+Gateway IP and a Google-managed certificate through Certificate Manager with DNS authorization). Port 80 redirects to HTTPS. Only `/`,
+`/app.js`, `/app.css`, `/api/*` and `/actuator/health/readiness` are routed; `/actuator/prometheus` is never exposed.
+
+**Control plane:** both clusters have **no public IP endpoint**. They are reached only through the DNS-based endpoint, and every call must
+authenticate with Google IAM (`gcloud container clusters get-credentials ... --dns-endpoint`). GitHub-hosted runners can therefore deploy without
+an IP allowlist and without self-hosted runners.
+
+**DNSSEC:** the zone has DNSSEC on; the DS record (key tag 42415, RSASHA256, SHA256) must exist at the domain registrar. Terraform does not touch it.
 
 ## One-time setup (you)
 1. Tools: `gcloud` (logged in as an owner of the billing account), `terraform`, `gh`.
-2. `cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars` and fill in `billing_account` and `org_id` (or `folder_id`).
-   If the project already exists set `create_project = false`.
+2. `cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars` and fill in `billing_account` (`org_id` / `folder_id` stay empty
+   for a personal account without an organization). The script skips project creation if the project already exists. The Cloud DNS zone
+   `wireplatformservice-com` is expected in the same project; if it lives elsewhere set `dns_project`.
 3. `scripts/bootstrap-gcp.sh` creates the project (if asked), the state bucket `wireplatformservice-tfstate` and applies Terraform once.
    Cluster creation takes 10-15 minutes.
 4. Repository **variables** (Settings -> Secrets and variables -> Actions -> Variables). No secrets are needed: everything uses WIF.
@@ -38,7 +46,8 @@ No domain: the public entry point is `http://<wire-gateway-ip>` (plain HTTP, POC
    | `DEPLOYER_SA` | `terraform output -raw deployer_sa` |
    | `TERRAFORM_SA` | `terraform output -raw terraform_sa` |
    | `TF_STATE_BUCKET` | `wireplatformservice-tfstate` |
-   | `GCP_BILLING_ACCOUNT`, `GCP_ORG_ID` / `GCP_FOLDER_ID` | same as tfvars |
+   | `GCP_BILLING_ACCOUNT` | same as tfvars (`GCP_ORG_ID` / `GCP_FOLDER_ID` only if you set them) |
+   | `APP_HOSTNAME` (optional) | defaults to `app.wireplatformservice.com` |
 5. Environments: create `production` (add yourself as required reviewer) and `infra`.
    *Required reviewers on private repos need GitHub Team/Enterprise; on the free plan the approval gate cannot be enforced.*
 6. Actions -> **Infra** -> Run workflow (apply = true, platform = true): MongoDB replica set and collectors.
@@ -50,6 +59,7 @@ No domain: the public entry point is `http://<wire-gateway-ip>` (plain HTTP, POC
    ```
    and re-run **Infra** (platform) so collectors pick them up. Import `deploy/grafana/wire-platform-dashboard.json` and `deploy/grafana/alert-rules.yaml`.
 8. Merge to `main` (or run **Release**). The first release goes live on blue at 100%; later releases stage green, wait for approval, then shift traffic.
+   On the very first release the Gateway needs about 10 minutes and the managed certificate up to ~45 minutes, so the smoke test waits that long.
 
 ## Release, cutover, rollback
 * **Stage** deploys the idle colour to both clusters and runs the e2e suite through the Gateway, pinned to that colour with `x-wire-track`.
@@ -68,7 +78,8 @@ No domain: the public entry point is `http://<wire-gateway-ip>` (plain HTTP, POC
 | Bad release | push a build whose `/actuator/health/readiness` fails | Stage smoke test fails, nothing reaches users; or monitor fails during cutover and traffic returns to the old colour |
 
 ## Known limits of this POC
-* HTTP only, no certificate (no domain). IAP and Cloud Armor are not configured; the app trusts `X-Goog-Authenticated-User-Email` only if IAP is added in front, otherwise users appear as `local-user`.
+* IAP and Cloud Armor are not configured; the app trusts `X-Goog-Authenticated-User-Email` only if IAP is added in front, otherwise users appear as `local-user`.
+* Not verified against live GCP yet: the DNS-endpoint flags and Terraform fields, and the `networking.gke.io/certmap` annotation on the multi-cluster Gateway class. Review the first `terraform plan` and Gateway status.
 * MongoDB traffic is not TLS-encrypted inside the VPC (keyfile auth + NetworkPolicy + firewall only).
 * Terraform state contains the generated secrets: keep the state bucket private (it has versioning on).
 * Terraform SA has `roles/owner` on the project; scope it down before using this beyond a POC.

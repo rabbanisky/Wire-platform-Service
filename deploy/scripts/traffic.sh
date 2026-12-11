@@ -5,6 +5,7 @@
 # Only the app paths are exposed through the Gateway; /actuator/prometheus etc. are not reachable from outside.
 source "$(dirname "$0")/lib.sh"
 BLUE="${1:?blue weight}"; GREEN="${2:?green weight}"
+APP_HOST="${APP_HOST:-app.wireplatformservice.com}"
 creds
 PATHS=('Exact:/' 'PathPrefix:/api/' 'Exact:/app.js' 'Exact:/app.css' 'Exact:/actuator/health/readiness')
 pinned() { # colour
@@ -19,10 +20,19 @@ pinned() { # colour
 cat <<YAML
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
-metadata: { name: wire, namespace: wire }
+metadata:
+  name: wire
+  namespace: wire
+  annotations:
+    # Google-managed certificate (Certificate Manager map created by Terraform); no tls block when a certmap is used
+    networking.gke.io/certmap: wire-certmap
 spec:
   gatewayClassName: gke-l7-global-external-managed-mc
   listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      allowedRoutes: { kinds: [{ kind: HTTPRoute }] }
     - name: http
       protocol: HTTP
       port: 80
@@ -33,9 +43,20 @@ spec:
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
+metadata: { name: http-to-https, namespace: wire }
+spec:
+  parentRefs: [{ name: wire, sectionName: http }]
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: { scheme: https, statusCode: 301 }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
 metadata: { name: user-wire-transaction, namespace: wire }
 spec:
-  parentRefs: [{ name: wire }]
+  parentRefs: [{ name: wire, sectionName: https }]
+  hostnames: ["$APP_HOST"]
   rules:
 YAML
 pinned blue

@@ -4,7 +4,7 @@ locals {
     "secretmanager.googleapis.com", "pubsub.googleapis.com", "bigquery.googleapis.com",
     "iam.googleapis.com", "iamcredentials.googleapis.com", "cloudresourcemanager.googleapis.com",
     "gkehub.googleapis.com", "multiclusteringress.googleapis.com", "multiclusterservicediscovery.googleapis.com",
-    "trafficdirector.googleapis.com", "monitoring.googleapis.com", "logging.googleapis.com",
+    "trafficdirector.googleapis.com", "dns.googleapis.com", "certificatemanager.googleapis.com", "monitoring.googleapis.com", "logging.googleapis.com",
     "binaryauthorization.googleapis.com", "sts.googleapis.com", "cloudtrace.googleapis.com",
   ]
 }
@@ -20,8 +20,8 @@ resource "google_project" "this" {
 
   lifecycle {
     precondition {
-      condition     = var.billing_account != "" && (var.org_id != "" || var.folder_id != "")
-      error_message = "create_project = true needs billing_account and org_id or folder_id."
+      condition     = var.billing_account != ""
+      error_message = "create_project = true needs billing_account (org_id / folder_id are optional: leave both empty for an account without an organization)."
     }
   }
 }

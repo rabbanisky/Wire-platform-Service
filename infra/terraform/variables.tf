@@ -42,3 +42,21 @@ variable "alert_email" {
   type        = string
   default     = ""
 }
+
+variable "hostname" {
+  description = "Public name of the application (an A record to the Gateway IP is created in the Cloud DNS zone)"
+  type        = string
+  default     = "app.wireplatformservice.com"
+}
+
+variable "dns_zone_name" {
+  description = "Existing Cloud DNS managed zone for the domain"
+  type        = string
+  default     = "wireplatformservice-com"
+}
+
+variable "dns_project" {
+  description = "Project that owns the Cloud DNS zone (empty = project_id)"
+  type        = string
+  default     = ""
+}

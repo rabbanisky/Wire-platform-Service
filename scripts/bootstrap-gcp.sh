@@ -13,7 +13,8 @@ if [ "$CREATE" = "1" ] && ! gcloud projects describe "$PROJECT" >/dev/null 2>&1;
   BA="$(grep -E '^billing_account' terraform.tfvars | sed 's/.*"\(.*\)"/\1/')"
   ORG="$(grep -E '^org_id' terraform.tfvars | sed 's/.*"\(.*\)"/\1/')"
   FOLDER="$(grep -E '^folder_id' terraform.tfvars | sed 's/.*"\(.*\)"/\1/')"
-  PARENT=(); [ -n "$FOLDER" ] && PARENT=(--folder="$FOLDER") || PARENT=(--organization="$ORG")
+  PARENT=()   # personal accounts have no organization: create the project without a parent
+  if [ -n "$FOLDER" ]; then PARENT=(--folder="$FOLDER"); elif [ -n "$ORG" ]; then PARENT=(--organization="$ORG"); fi
   gcloud projects create "$PROJECT" "${PARENT[@]}"
   gcloud billing projects link "$PROJECT" --billing-account="$BA"
 fi

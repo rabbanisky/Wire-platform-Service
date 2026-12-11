@@ -53,7 +53,7 @@ resource "google_service_account_iam_member" "terraform_wif_env" {
 
 resource "google_project_iam_member" "deployer" {
   for_each = toset([
-    "roles/container.developer", "roles/artifactregistry.writer", "roles/secretmanager.secretAccessor",
+    "roles/container.developer", "roles/container.clusterViewer", "roles/artifactregistry.writer", "roles/secretmanager.secretAccessor",
     "roles/compute.viewer", "roles/gkehub.viewer", "roles/monitoring.viewer", "roles/bigquery.dataViewer",
   ])
   project = var.project_id
