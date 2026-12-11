@@ -1,5 +1,5 @@
 # Rendered once per service and colour by deploy/scripts/deploy.sh (envsubst).
-# Variables: SVC PORT COLOR REGISTRY TAG REGION PROJECT SA REPLICAS MAX_REPLICAS EXTRA_ENV INGRESS_FROM
+# Variables: SVC PORT COLOR REGISTRY TAG REGION PROJECT SA REPLICAS MAX_REPLICAS EXTRA_ENV INGRESS_FROM HOST_ALIASES
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,6 +23,7 @@ spec:
         prometheus.io/path: /actuator/prometheus
     spec:
       serviceAccountName: ${SA}
+${HOST_ALIASES}
       terminationGracePeriodSeconds: 40
       securityContext:
         runAsNonRoot: true

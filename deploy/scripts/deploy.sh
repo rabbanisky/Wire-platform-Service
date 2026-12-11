@@ -4,14 +4,16 @@
 source "$(dirname "$0")/lib.sh"
 COLOR="${1:?colour}"; TAG="${2:?image tag}"
 creds
+load_member_ips
+ALIASES="$(host_aliases "")"
 URI="mongodb://wireapp:$(secret wire-mongo-app)@$(mongo_hosts)/?replicaSet=rs0&authSource=admin"
 SHARED="$(secret wire-shared-secret)"
 OTEL_IN='        - podSelector: { matchLabels: { app: otel-collector } }'
 
 render() { # svc port sa replicas max extra_env ingress_from
-  SVC="$1" PORT="$2" SA="$3" REPLICAS="$4" MAX_REPLICAS="$5" EXTRA_ENV="$6" INGRESS_FROM="$7" \
+  SVC="$1" PORT="$2" SA="$3" REPLICAS="$4" MAX_REPLICAS="$5" EXTRA_ENV="$6" INGRESS_FROM="$7" HOST_ALIASES="$ALIASES" \
   COLOR="$COLOR" REGISTRY="$REGISTRY" TAG="$TAG" REGION="$REGION" PROJECT="$PROJECT" \
-    envsubst '$SVC $PORT $SA $REPLICAS $MAX_REPLICAS $EXTRA_ENV $INGRESS_FROM $COLOR $REGISTRY $TAG $REGION $PROJECT' <"$DIR/k8s/service.yaml.tmpl"
+    envsubst '$SVC $PORT $SA $REPLICAS $MAX_REPLICAS $EXTRA_ENV $INGRESS_FROM $HOST_ALIASES $COLOR $REGISTRY $TAG $REGION $PROJECT' <"$DIR/k8s/service.yaml.tmpl"
 }
 env_line() { printf '            - { name: %s, value: "%s" }\n' "$1" "$2"; }
 
