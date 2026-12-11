@@ -15,6 +15,7 @@
   <properties>
     <maven.deploy.skip>true</maven.deploy.skip>
     <e2e.baseUrl></e2e.baseUrl>
+    <e2e.track></e2e.track>
   </properties>
 
   <dependencies>
@@ -38,6 +39,7 @@
         <configuration>
           <systemPropertyVariables>
             <e2e.baseUrl>${e2e.baseUrl}</e2e.baseUrl>
+            <e2e.track>${e2e.track}</e2e.track>
           </systemPropertyVariables>
         </configuration>
       </plugin>

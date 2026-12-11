@@ -12,6 +12,8 @@ Java 21 / Spring Boot 4 microservices, MongoDB only (no data folders).
 Service-to-service calls are HMAC-SHA256 signed (`X-Timestamp`, `X-Signature`).
 Health: `/actuator/health`, `/actuator/health/readiness`; metrics `/actuator/prometheus` (`wire_health_up{component}`).
 
+See [docs/DEPLOY.md](docs/DEPLOY.md) for the GCP deployment (Terraform, GitHub Actions, blue/green, HA/DR proof).
+
 ## Run locally
 Needs JDK 21, Maven, and MongoDB **as a replica set** (transactions and change streams).
 

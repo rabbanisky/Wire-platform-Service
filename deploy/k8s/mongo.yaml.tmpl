@@ -1,0 +1,65 @@
+# One StatefulSet per cluster (central: 3 members, east: 2). Variables: SITE (central|east) MEMBERS PRIORITY
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: mongo-${SITE}, namespace: wire }
+spec:
+  serviceName: mongo-${SITE}
+  replicas: ${MEMBERS}
+  podManagementPolicy: Parallel
+  selector: { matchLabels: { app: mongo, site: "${SITE}" } }
+  template:
+    metadata:
+      labels: { app: mongo, site: "${SITE}" }
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
+      initContainers:
+        - name: keyfile
+          image: busybox:1.37
+          command: ["sh", "-c", "cp /in/keyfile /key/keyfile && chmod 400 /key/keyfile"]
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: keyfile-in, mountPath: /in }, { name: keyfile, mountPath: /key }]
+      containers:
+        - name: mongo
+          image: mongo:7.0
+          args: ["--replSet", "rs0", "--bind_ip_all", "--keyFile", "/key/keyfile", "--auth", "--wiredTigerCacheSizeGB", "0.5"]
+          ports: [{ name: mongo, containerPort: 27017 }]
+          resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 1536Mi } }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          readinessProbe:
+            exec: { command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"] }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: mongo }
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          volumeMounts: [{ name: data, mountPath: /data/db }, { name: keyfile, mountPath: /key, readOnly: true }]
+      volumes:
+        - name: keyfile-in
+          secret: { secretName: mongo-keyfile }
+        - name: keyfile
+          emptyDir: { medium: Memory }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: premium-rwo
+        resources: { requests: { storage: 10Gi } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: mongo-${SITE}, namespace: wire }
+spec:
+  podSelector: { matchLabels: { app: mongo, site: "${SITE}" } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app: user-wire-transaction } }
+        - podSelector: { matchLabels: { app: customer-verification } }
+        - podSelector: { matchLabels: { app: transaction-clearance } }
+        - podSelector: { matchLabels: { app: ledger-analytics-publisher } }
+        - podSelector: { matchLabels: { app: mongo } }
+        - ipBlock: { cidr: 10.10.0.0/16 }
+        - ipBlock: { cidr: 10.11.0.0/16 }
+        - ipBlock: { cidr: 10.20.0.0/15 }
+      ports: [{ port: 27017 }]

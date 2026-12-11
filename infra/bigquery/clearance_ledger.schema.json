@@ -1,0 +1,13 @@
+[
+  {"name":"transaction_id","type":"STRING","mode":"REQUIRED"},
+  {"name":"customer_id","type":"STRING","mode":"REQUIRED"},
+  {"name":"amount","type":"NUMERIC","mode":"REQUIRED"},
+  {"name":"currency","type":"STRING","mode":"NULLABLE"},
+  {"name":"status","type":"STRING","mode":"REQUIRED"},
+  {"name":"rejection_code","type":"STRING","mode":"NULLABLE"},
+  {"name":"settlement_id","type":"STRING","mode":"NULLABLE"},
+  {"name":"checks","type":"JSON","mode":"NULLABLE"},
+  {"name":"processed_at","type":"TIMESTAMP","mode":"REQUIRED"},
+  {"name":"region","type":"STRING","mode":"NULLABLE"},
+  {"name":"published_at","type":"TIMESTAMP","mode":"REQUIRED"}
+]

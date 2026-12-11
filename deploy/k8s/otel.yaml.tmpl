@@ -1,0 +1,92 @@
+# Variables: OTEL_EXPORTERS CLUSTER REGION (config is rendered with envsubst; ${env:...} is left for the collector)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: otel-collector-wire }
+rules:
+  - apiGroups: [""]
+    resources: [pods, nodes, endpoints, services]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: otel-collector-wire }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: otel-collector-wire }
+subjects: [{ kind: ServiceAccount, name: otel-collector, namespace: wire }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: otel-collector, namespace: wire }
+data:
+  config.yaml: |
+    extensions:
+      basicauth/grafana:
+        client_auth:
+          username: "${env:GRAFANA_CLOUD_INSTANCE_ID}"
+          password: "${env:GRAFANA_CLOUD_TOKEN}"
+    receivers:
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: wire-services
+              scrape_interval: 15s
+              kubernetes_sd_configs:
+                - role: pod
+                  namespaces: { names: [wire] }
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+                  action: keep
+                  regex: "true"
+                - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+                  target_label: __metrics_path__
+                - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+                  regex: ([^:]+)(?::\d+)?;(\d+)
+                  replacement: $$1:$$2
+                  target_label: __address__
+                - source_labels: [__meta_kubernetes_pod_name]
+                  target_label: pod
+    processors:
+      memory_limiter: { check_interval: 5s, limit_mib: 300 }
+      resource:
+        attributes:
+          - { key: cluster, value: "${CLUSTER}", action: upsert }
+          - { key: region, value: "${REGION}", action: upsert }
+      batch: {}
+    exporters:
+      googlemanagedprometheus: {}
+      otlphttp/grafana:
+        endpoint: "${env:GRAFANA_CLOUD_OTLP_ENDPOINT}"
+        auth: { authenticator: basicauth/grafana }
+    service:
+      extensions: [basicauth/grafana]
+      pipelines:
+        metrics:
+          receivers: [prometheus]
+          processors: [memory_limiter, resource, batch]
+          exporters: ${OTEL_EXPORTERS}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: otel-collector, namespace: wire }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: otel-collector } }
+  template:
+    metadata: { labels: { app: otel-collector } }
+    spec:
+      serviceAccountName: otel-collector
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: collector
+          image: otel/opentelemetry-collector-contrib:0.116.1
+          args: ["--config=/conf/config.yaml"]
+          env:
+            - name: GRAFANA_CLOUD_OTLP_ENDPOINT
+              valueFrom: { secretKeyRef: { name: grafana-cloud, key: endpoint, optional: true } }
+            - name: GRAFANA_CLOUD_INSTANCE_ID
+              valueFrom: { secretKeyRef: { name: grafana-cloud, key: instance_id, optional: true } }
+            - name: GRAFANA_CLOUD_TOKEN
+              valueFrom: { secretKeyRef: { name: grafana-cloud, key: token, optional: true } }
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 384Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: conf, mountPath: /conf }]
+      volumes: [{ name: conf, configMap: { name: otel-collector } }]

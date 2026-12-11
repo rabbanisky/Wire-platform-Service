@@ -1,0 +1,78 @@
+name: CI
+# PR -> CI. Also called by release.yml so main is always built and tested the same way.
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - name: MongoDB replica set (transactions and change streams need one)
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:7.0 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do docker exec mongo mongosh --quiet --eval 'db.adminCommand("ping").ok' >/dev/null 2>&1 && break; sleep 2; done
+          docker exec mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+          for i in $(seq 1 30); do docker exec mongo mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -q true && break; sleep 2; done
+      - name: Build, unit tests, integration tests
+        env:
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+        run: mvn -B -ntp verify
+      - name: Local end-to-end (all 4 services, real HTTP)
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+        run: |
+          bash scripts/run-local.sh start
+          mvn -B -ntp -pl e2e-tests verify -De2e.baseUrl=http://localhost:8080
+      - name: Service logs on failure
+        if: failure()
+        run: tail -n 80 .local/logs/*.log || true
+      - name: Stop services
+        if: always()
+        run: bash scripts/run-local.sh stop || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            **/target/surefire-reports
+            **/target/failsafe-reports
+            **/target/site/jacoco
+          retention-days: 7
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy filesystem scan (dependencies, secrets, IaC misconfig)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-dirs: infra/terraform/.terraform
+
+  terraform-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+        working-directory: infra/terraform
+      - run: terraform init -backend=false -input=false && terraform validate
+        working-directory: infra/terraform
+      - name: Shell scripts parse
+        run: for f in scripts/*.sh deploy/scripts/*.sh; do bash -n "$f"; done

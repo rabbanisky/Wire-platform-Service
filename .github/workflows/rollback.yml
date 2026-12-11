@@ -1,0 +1,56 @@
+name: Rollback
+# Manual: send 100% of traffic back to a colour that is still deployed, or retire an idle colour.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "switch = 100% to the chosen colour, retire = delete the chosen (idle) colour from both clusters"
+        type: choice
+        options: [switch, retire]
+        default: switch
+      colour:
+        type: choice
+        options: [blue, green]
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT: ${{ vars.GCP_PROJECT_ID }}
+  APP_HOST: ${{ vars.APP_HOSTNAME || 'app.wireplatformservice.com' }}
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+        with: { install_components: "kubectl,gke-gcloud-auth-plugin" }
+      - name: Switch traffic
+        if: inputs.action == 'switch'
+        run: |
+          source deploy/scripts/lib.sh; creds
+          for s in "${SITES[@]}"; do
+            k "$s" -n wire get deploy "user-wire-transaction-${{ inputs.colour }}" >/dev/null || { echo "::error::colour ${{ inputs.colour }} is not deployed"; exit 1; }
+          done
+          if [ "${{ inputs.colour }}" = blue ]; then bash deploy/scripts/traffic.sh 100 0; else bash deploy/scripts/traffic.sh 0 100; fi
+          bash deploy/scripts/monitor.sh "https://$APP_HOST" 2
+      - name: Retire colour
+        if: inputs.action == 'retire'
+        run: |
+          source deploy/scripts/lib.sh; creds
+          W="$(k central -n wire get httproute user-wire-transaction -o jsonpath='{.spec.rules[2].backendRefs[*].weight}')"
+          BLUE="${W%% *}"; GREEN="${W##* }"
+          LIVE="$([ "$BLUE" -gt 0 ] && echo blue || echo green)"
+          [ "$LIVE" != "${{ inputs.colour }}" ] || { echo "::error::${{ inputs.colour }} is serving traffic"; exit 1; }
+          for s in "${SITES[@]}"; do
+            k "$s" -n wire delete deploy,svc,hpa,pdb,networkpolicy,serviceexport,healthcheckpolicy -l track="${{ inputs.colour }}" --ignore-not-found
+            k "$s" -n wire delete serviceexport,healthcheckpolicy "user-wire-transaction-${{ inputs.colour }}" --ignore-not-found
+          done
