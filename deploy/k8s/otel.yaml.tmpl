@@ -1,3 +1,5 @@
+# Lines starting with #GRAFANA: are kept (prefix removed) only when Grafana Cloud credentials exist; otherwise dropped,
+# because the collector refuses to start with an exporter that has no endpoint.
 # Variables: OTEL_EXPORTERS CLUSTER REGION (config is rendered with envsubst; ${env:...} is left for the collector)
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -18,11 +20,11 @@ kind: ConfigMap
 metadata: { name: otel-collector, namespace: wire }
 data:
   config.yaml: |
-    extensions:
-      basicauth/grafana:
-        client_auth:
-          username: "${env:GRAFANA_CLOUD_INSTANCE_ID}"
-          password: "${env:GRAFANA_CLOUD_TOKEN}"
+#GRAFANA:    extensions:
+#GRAFANA:      basicauth/grafana:
+#GRAFANA:        client_auth:
+#GRAFANA:          username: "${env:GRAFANA_CLOUD_INSTANCE_ID}"
+#GRAFANA:          password: "${env:GRAFANA_CLOUD_TOKEN}"
     receivers:
       prometheus:
         config:
@@ -53,11 +55,11 @@ data:
       batch: {}
     exporters:
       googlemanagedprometheus: {}
-      otlphttp/grafana:
-        endpoint: "${env:GRAFANA_CLOUD_OTLP_ENDPOINT}"
-        auth: { authenticator: basicauth/grafana }
+#GRAFANA:      otlphttp/grafana:
+#GRAFANA:        endpoint: "${env:GRAFANA_CLOUD_OTLP_ENDPOINT}"
+#GRAFANA:        auth: { authenticator: basicauth/grafana }
     service:
-      extensions: [basicauth/grafana]
+#GRAFANA:      extensions: [basicauth/grafana]
       pipelines:
         metrics:
           receivers: [prometheus]

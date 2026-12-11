@@ -7,15 +7,19 @@ EP="$(secret grafana-cloud-otlp-endpoint 2>/dev/null || true)"
 ID="$(secret grafana-cloud-instance-id 2>/dev/null || true)"
 TOKEN="$(secret grafana-cloud-token 2>/dev/null || true)"
 EXPORTERS='[googlemanagedprometheus]'
-[ -n "$EP" ] && [ -n "$ID" ] && [ -n "$TOKEN" ] && EXPORTERS='[googlemanagedprometheus, otlphttp/grafana]'
+GRAFANA=false
+if [ -n "$EP" ] && [ -n "$ID" ] && [ -n "$TOKEN" ]; then EXPORTERS='[googlemanagedprometheus, otlphttp/grafana]'; GRAFANA=true; fi
+render_otel() { # keep or drop the #GRAFANA: lines
+  if [ "$GRAFANA" = true ]; then sed 's/^#GRAFANA://' "$DIR/k8s/otel.yaml.tmpl"; else grep -v '^#GRAFANA:' "$DIR/k8s/otel.yaml.tmpl"; fi
+}
 for s in "${SITES[@]}"; do
   k "$s" apply -f "$DIR/k8s/00-base.yaml" >/dev/null
-  if [ "$EXPORTERS" != '[googlemanagedprometheus]' ]; then
+  if [ "$GRAFANA" = true ]; then
     k "$s" -n wire create secret generic grafana-cloud --from-literal=endpoint="$EP" --from-literal=instance_id="$ID" \
       --from-literal=token="$TOKEN" --dry-run=client -o yaml | k "$s" apply -f - >/dev/null
   fi
   CLUSTER="wire-$s" REGION="$(region_of "$s")" OTEL_EXPORTERS="$EXPORTERS" \
-    envsubst '$CLUSTER $REGION $OTEL_EXPORTERS' <"$DIR/k8s/otel.yaml.tmpl" | k "$s" apply -f -
+    render_otel | envsubst '$CLUSTER $REGION $OTEL_EXPORTERS' | k "$s" apply -f -
   k "$s" -n wire rollout restart deployment/otel-collector >/dev/null
 done
 echo "exporters: $EXPORTERS"
