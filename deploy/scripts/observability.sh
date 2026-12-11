@@ -18,8 +18,8 @@ for s in "${SITES[@]}"; do
     k "$s" -n wire create secret generic grafana-cloud --from-literal=endpoint="$EP" --from-literal=instance_id="$ID" \
       --from-literal=token="$TOKEN" --dry-run=client -o yaml | k "$s" apply -f - >/dev/null
   fi
-  CLUSTER="wire-$s" REGION="$(region_of "$s")" OTEL_EXPORTERS="$EXPORTERS" \
-    render_otel | envsubst '$CLUSTER $REGION $OTEL_EXPORTERS' | k "$s" apply -f -
+  export CLUSTER="wire-$s" REGION="$(region_of "$s")" OTEL_EXPORTERS="$EXPORTERS"   # must reach envsubst, not just render_otel
+  render_otel | envsubst '$CLUSTER $REGION $OTEL_EXPORTERS' | k "$s" apply -f -
   k "$s" -n wire rollout restart deployment/otel-collector >/dev/null
 done
 echo "exporters: $EXPORTERS"
