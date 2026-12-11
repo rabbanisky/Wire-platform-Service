@@ -52,6 +52,10 @@ data:
         attributes:
           - { key: cluster, value: "${CLUSTER}", action: upsert }
           - { key: region, value: "${REGION}", action: upsert }
+          # googlemanagedprometheus reads these to build the monitored resource; without cloud.region it sends location="" and is rejected
+          - { key: cloud.region, value: "${REGION}", action: upsert }
+          - { key: k8s.cluster.name, value: "${CLUSTER}", action: upsert }
+          - { key: k8s.namespace.name, value: "wire", action: upsert }
       batch: {}
     exporters:
       googlemanagedprometheus: {}
@@ -71,6 +75,7 @@ kind: Deployment
 metadata: { name: otel-collector, namespace: wire }
 spec:
   replicas: 1
+  strategy: { type: Recreate }   # no spare capacity for a surge pod under the current quota
   selector: { matchLabels: { app: otel-collector } }
   template:
     metadata: { labels: { app: otel-collector } }
