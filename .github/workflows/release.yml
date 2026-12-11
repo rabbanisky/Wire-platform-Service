@@ -146,6 +146,9 @@ jobs:
             set_weights "$w"
             bash deploy/scripts/monitor.sh "https://$APP_HOST" "$([ "$w" = 100 ] && echo 5 || echo 2)"
           done
+      - name: Scale the previous colour to 0 (kept deployed for rollback)
+        if: success() && needs.stage.outputs.active != 'none'
+        run: bash deploy/scripts/scale.sh "${{ needs.stage.outputs.active }}" 0
       - name: Roll back (restore the previous colour to 100%)
         if: failure() && needs.stage.outputs.active != 'none'
         env:

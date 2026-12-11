@@ -40,6 +40,7 @@ jobs:
           for s in "${SITES[@]}"; do
             k "$s" -n wire get deploy "user-wire-transaction-${{ inputs.colour }}" >/dev/null || { echo "::error::colour ${{ inputs.colour }} is not deployed"; exit 1; }
           done
+          bash deploy/scripts/scale.sh "${{ inputs.colour }}" 1   # an idle colour is kept at 0 replicas
           if [ "${{ inputs.colour }}" = blue ]; then bash deploy/scripts/traffic.sh 100 0; else bash deploy/scripts/traffic.sh 0 100; fi
           bash deploy/scripts/monitor.sh "https://$APP_HOST" 2
       - name: Retire colour

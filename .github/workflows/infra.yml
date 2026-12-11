@@ -7,6 +7,10 @@ on:
         description: "Apply after the plan"
         type: boolean
         default: false
+      mongo_reset:
+        description: "Recreate the (never initiated) MongoDB members, e.g. after changing their size. Refuses once the replica set exists."
+        type: boolean
+        default: false
       platform:
         description: "Also (re)deploy MongoDB replica set and the OTel collectors"
         type: boolean
@@ -61,6 +65,8 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v2
         with: { install_components: "kubectl,gke-gcloud-auth-plugin" }
       - name: MongoDB replica set (3 central + 2 east)
+        env:
+          MONGO_RESET: ${{ inputs.mongo_reset }}
         run: bash deploy/scripts/mongo-up.sh
       - name: OTel collectors (Google Managed Prometheus + Grafana Cloud if configured)
         run: bash deploy/scripts/observability.sh
