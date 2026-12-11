@@ -26,9 +26,11 @@ spec:
           ports: [{ name: mongo, containerPort: 27017 }]
           resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 1536Mi } }
           securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          # TCP check: `mongosh` takes longer than the default 1 s probe timeout on a small CPU allocation
           readinessProbe:
-            exec: { command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"] }
+            tcpSocket: { port: mongo }
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
             tcpSocket: { port: mongo }
             initialDelaySeconds: 30
