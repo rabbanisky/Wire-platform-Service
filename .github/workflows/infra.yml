@@ -61,6 +61,6 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v2
         with: { install_components: "kubectl,gke-gcloud-auth-plugin" }
       - name: MongoDB replica set (3 central + 2 east)
-        run: deploy/scripts/mongo-up.sh
+        run: bash deploy/scripts/mongo-up.sh
       - name: OTel collectors (Google Managed Prometheus + Grafana Cloud if configured)
-        run: deploy/scripts/observability.sh
+        run: bash deploy/scripts/observability.sh

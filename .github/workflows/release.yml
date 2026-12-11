@@ -53,7 +53,7 @@ jobs:
         id: token
         run: echo "token=$(gcloud auth print-access-token)" >> "$GITHUB_OUTPUT"
       - name: Scan the image (fail on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         env:
           TRIVY_USERNAME: oauth2accesstoken
           TRIVY_PASSWORD: ${{ steps.token.outputs.token }}
@@ -100,10 +100,10 @@ jobs:
           echo "ip=$(gcloud compute addresses describe wire-gateway-ip --global --project "$PROJECT" --format='value(address)')" >> "$GITHUB_OUTPUT"
           echo "active=$ACTIVE, deploying $COLOR"
       - name: Deploy idle colour to both clusters (no traffic)
-        run: deploy/scripts/deploy.sh "${{ steps.pick.outputs.color }}" "${{ github.sha }}"
+        run: bash deploy/scripts/deploy.sh "${{ steps.pick.outputs.color }}" "${{ github.sha }}"
       - name: First release only - open the Gateway with the new colour
         if: steps.pick.outputs.active == 'none'
-        run: deploy/scripts/traffic.sh 100 0
+        run: bash deploy/scripts/traffic.sh 100 0
       - name: Smoke test the staged colour through the Gateway (pinned by header)
         run: |
           IP="${{ steps.pick.outputs.ip }}"
@@ -139,17 +139,17 @@ jobs:
           IP: ${{ needs.stage.outputs.ip }}
         run: |
           set_weights() { # new-colour weight
-            if [ "$NEW" = blue ]; then deploy/scripts/traffic.sh "$1" "$((100 - $1))"; else deploy/scripts/traffic.sh "$((100 - $1))" "$1"; fi
+            if [ "$NEW" = blue ]; then bash deploy/scripts/traffic.sh "$1" "$((100 - $1))"; else bash deploy/scripts/traffic.sh "$((100 - $1))" "$1"; fi
           }
           if [ "$OLD" = none ]; then echo "first release: already at 100%"; exit 0; fi
           for w in 10 50 100; do
             set_weights "$w"
-            deploy/scripts/monitor.sh "http://$IP" "$([ "$w" = 100 ] && echo 5 || echo 2)"
+            bash deploy/scripts/monitor.sh "http://$IP" "$([ "$w" = 100 ] && echo 5 || echo 2)"
           done
       - name: Roll back (restore the previous colour to 100%)
         if: failure() && needs.stage.outputs.active != 'none'
         env:
           OLD: ${{ needs.stage.outputs.active }}
         run: |
-          if [ "$OLD" = blue ]; then deploy/scripts/traffic.sh 100 0; else deploy/scripts/traffic.sh 0 100; fi
+          if [ "$OLD" = blue ]; then bash deploy/scripts/traffic.sh 100 0; else bash deploy/scripts/traffic.sh 0 100; fi
           echo "::error::rolled back to $OLD"

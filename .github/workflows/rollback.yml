@@ -39,9 +39,9 @@ jobs:
           for s in "${SITES[@]}"; do
             k "$s" -n wire get deploy "user-wire-transaction-${{ inputs.colour }}" >/dev/null || { echo "::error::colour ${{ inputs.colour }} is not deployed"; exit 1; }
           done
-          if [ "${{ inputs.colour }}" = blue ]; then deploy/scripts/traffic.sh 100 0; else deploy/scripts/traffic.sh 0 100; fi
+          if [ "${{ inputs.colour }}" = blue ]; then bash deploy/scripts/traffic.sh 100 0; else bash deploy/scripts/traffic.sh 0 100; fi
           IP="$(gcloud compute addresses describe wire-gateway-ip --global --project "$PROJECT" --format='value(address)')"
-          deploy/scripts/monitor.sh "http://$IP" 2
+          bash deploy/scripts/monitor.sh "http://$IP" 2
       - name: Retire colour
         if: inputs.action == 'retire'
         run: |

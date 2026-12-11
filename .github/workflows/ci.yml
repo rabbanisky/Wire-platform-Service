@@ -33,14 +33,14 @@ jobs:
         env:
           MONGO_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
         run: |
-          scripts/run-local.sh start
+          bash scripts/run-local.sh start
           mvn -B -ntp -pl e2e-tests verify -De2e.baseUrl=http://localhost:8080
       - name: Service logs on failure
         if: failure()
         run: tail -n 80 .local/logs/*.log || true
       - name: Stop services
         if: always()
-        run: scripts/run-local.sh stop || true
+        run: bash scripts/run-local.sh stop || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Trivy filesystem scan (dependencies, secrets, IaC misconfig)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scanners: vuln,secret,misconfig
