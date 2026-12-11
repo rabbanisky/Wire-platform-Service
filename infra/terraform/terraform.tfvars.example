@@ -1,6 +1,6 @@
 # copy to terraform.tfvars (git-ignored) and fill in
 project_id      = "wireplatformservice"
-create_project  = true
+create_project  = false   # the project already exists
 billing_account = "XXXXXX-XXXXXX-XXXXXX"
 org_id          = ""   # or folder_id
 folder_id       = ""

@@ -6,7 +6,7 @@ variable "project_id" {
 variable "create_project" {
   description = "true: Terraform creates the project (needs billing_account and org_id or folder_id). false: the project already exists."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "billing_account" {
