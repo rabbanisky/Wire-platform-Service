@@ -26,22 +26,22 @@ for s in "${SITES[@]}"; do
   GFE='        - ipBlock: { cidr: 130.211.0.0/22 }
         - ipBlock: { cidr: 35.191.0.0/16 }'
   {
-    render user-wire-transaction 8080 wire-app 2 6 \
+    render user-wire-transaction 8080 wire-app 1 1 \
       "$(env_line MONGO_DB user-wire-transaction; env_line VERIFICATION_URL "http://customer-verification-$COLOR:8082")" \
       "$GFE
 $OTEL_IN"
     echo '---'
-    render customer-verification 8082 wire-app 2 6 \
+    render customer-verification 8082 wire-app 1 1 \
       "$(env_line MONGO_DB wire-verification; env_line CLEARANCE_URL "http://transaction-clearance-$COLOR:8083")" \
       "        - podSelector: { matchLabels: { app: user-wire-transaction, track: $COLOR } }
 $OTEL_IN"
     echo '---'
-    render transaction-clearance 8083 wire-app 2 6 \
+    render transaction-clearance 8083 wire-app 1 1 \
       "$(env_line MONGO_DB wire-clearance)" \
       "        - podSelector: { matchLabels: { app: customer-verification, track: $COLOR } }
 $OTEL_IN"
     echo '---'
-    render ledger-analytics-publisher 8084 ledger-analytics-publisher 2 2 \
+    render ledger-analytics-publisher 8084 ledger-analytics-publisher 1 1 \
       "$(env_line MONGO_DB wire-clearance; env_line LEDGER_SINK pubsub; env_line GCP_PROJECT_ID "$PROJECT"; env_line PUBSUB_TOPIC wire-ledger-events)" \
       "$OTEL_IN"
     echo '---'

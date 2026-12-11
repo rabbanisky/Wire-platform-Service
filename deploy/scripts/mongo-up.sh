@@ -11,6 +11,18 @@ KEYFILE="$(secret wire-mongo-keyfile)"
 ROOT_PW="$(secret wire-mongo-root)"
 APP_PW="$(secret wire-mongo-app)"
 
+# Optional one-time reset (MONGO_RESET=true) to recreate never-initiated members with new sizes. Refuses once the
+# replica set exists, because the volumes would then hold real data.
+if [ "${MONGO_RESET:-false}" = true ]; then
+  INIT="$(k central -n wire exec mongo-central-0-0 -c mongo -- mongosh --quiet --eval 'try{rs.status().ok}catch(e){0}' 2>/dev/null | tail -1 || true)"
+  [ "$INIT" = "1" ] && { echo "refusing to reset: the replica set is initiated and its volumes hold data"; exit 1; }
+  for m in "${MEMBERS[@]}"; do
+    s="$(member_site "$m")"
+    k "$s" -n wire delete statefulset "$m" --ignore-not-found --wait=true
+    k "$s" -n wire delete pvc "data-$m-0" --ignore-not-found
+  done
+fi
+
 for s in "${SITES[@]}"; do
   k "$s" apply -f "$DIR/k8s/00-base.yaml" >/dev/null
   k "$s" -n wire create secret generic mongo-keyfile --from-literal=keyfile="$KEYFILE" --dry-run=client -o yaml | k "$s" apply -f - >/dev/null
