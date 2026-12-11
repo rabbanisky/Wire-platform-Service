@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send a wire · User wire transaction</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Send a wire</h1>
+      <p class="sub">Your wire is saved first, then checked for risk and settled. You can follow it below.</p>
+    </div>
+    <p id="link" class="link" role="status">Checking connection…</p>
+  </header>
+
+  <main class="layout">
+    <section class="panel" aria-labelledby="new-h">
+      <h2 id="new-h">New wire</h2>
+
+      <label for="scenario">Fill from a sample scenario <span class="opt">(optional)</span></label>
+      <select id="scenario"><option value="">Enter details manually</option></select>
+
+      <form id="wire-form" novalidate>
+        <label for="customer">Customer</label>
+        <select id="customer" required></select>
+        <p id="customer-meta" class="hint"></p>
+
+        <div class="row">
+          <div>
+            <label for="amount">Amount</label>
+            <input id="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required>
+          </div>
+          <div>
+            <label for="currency">Currency</label>
+            <input id="currency" maxlength="3" value="CAD" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="country">Country (2 letters)</label>
+            <input id="country" maxlength="2" placeholder="CA" required autocomplete="off">
+          </div>
+          <div>
+            <label for="city">City</label>
+            <input id="city" placeholder="Calgary" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="when">Local date and time</label>
+            <input id="when" type="datetime-local" required>
+          </div>
+          <div>
+            <label for="offset">UTC offset</label>
+            <input id="offset" placeholder="-07:00" required>
+          </div>
+        </div>
+
+        <label for="txid">Transaction ID <span class="opt">(optional; resending the same ID never sends the wire twice)</span></label>
+        <input id="txid" autocomplete="off">
+
+        <button type="submit" id="send" class="primary">Send wire</button>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="result-h">
+      <h2 id="result-h">Result</h2>
+      <div id="result" class="result empty">Send a wire to see its result here.</div>
+    </section>
+  </main>
+
+  <section class="panel wide" aria-labelledby="list-h">
+    <div class="list-head">
+      <h2 id="list-h">Your wires</h2>
+      <button type="button" id="refresh" class="quiet">Refresh</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Transaction</th><th>Customer</th><th class="num">Amount</th><th>Status</th><th>Detail</th><th>Updated</th></tr></thead>
+        <tbody id="wires"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="/app.js"></script>
+</body>
+</html>

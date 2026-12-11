@@ -1,0 +1,12 @@
+target/
+.local/
+*.log
+.idea/
+*.iml
+.vscode/
+.env
+*.env
+terraform.tfstate*
+.terraform/
+*.tfvars
+!*.tfvars.example

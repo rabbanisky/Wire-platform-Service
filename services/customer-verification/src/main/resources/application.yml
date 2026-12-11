@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: customer-verification
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    static-path-pattern: /static/**
+  web:
+    resources:
+      static-locations: classpath:/ui/
+server:
+  port: ${PORT:8082}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: ${HEALTH_SHOW_DETAILS:always}
+      group:
+        readiness:
+          include: readinessState,mongo,customerData
+        dependencies:
+          include: clearance
+  metrics:
+    tags:
+      service: ${spring.application.name}
+      region: ${REGION:local}
+      track: ${TRACK:blue}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+wire:
+  region: ${REGION:local}
+  seed:
+    enabled: ${SEED_ENABLED:true}
+  mongo:
+    uri: ${MONGO_URI:mongodb://127.0.0.1:27027/?replicaSet=rs0}
+    database: ${MONGO_DB:wire-verification}
+  verification:
+    shared-secret: ${SHARED_SECRET:local-dev-secret}
+    hard-limit: ${HARD_LIMIT:50000}
+    review-score: ${REVIEW_SCORE:30}
+    decline-score: ${DECLINE_SCORE:70}
+    off-hours-start: ${OFF_HOURS_START:22}
+    off-hours-end: ${OFF_HOURS_END:6}
+    high-risk-countries: ${HIGH_RISK_COUNTRIES:KP,IR,MM}
+    clearance:
+      url: ${CLEARANCE_URL:http://localhost:8083}
+      timeout: ${CLEARANCE_TIMEOUT:3s}
+      retries: ${CLEARANCE_RETRIES:2}

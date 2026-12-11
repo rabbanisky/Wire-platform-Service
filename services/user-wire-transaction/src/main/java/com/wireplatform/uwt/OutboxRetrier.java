@@ -1,0 +1,79 @@
+package com.wireplatform.uwt;
+
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.net.InetAddress;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * Redelivers wires that App 2 could not take (PENDING_RETRY) and wires left mid-flight by a dead pod. A Mongo
+ * lock makes one pod across both regions do it at a time; each delivery reuses the wire's transaction id, so
+ * App 2's idempotency guarantees a wire never settles twice.
+ */
+@Component
+class OutboxRetrier implements ApplicationRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(OutboxRetrier.class);
+
+    private final WireStore store;
+    private final WireService service;
+    private final UwtProperties props;
+    private final Clock clock;
+    private final String owner;
+    private final AtomicLong pending = new AtomicLong();
+
+    OutboxRetrier(WireStore store, WireService service, UwtProperties props, Clock clock, MeterRegistry registry) {
+        this.store = store;
+        this.service = service;
+        this.props = props;
+        this.clock = clock;
+        String host;
+        try {
+            host = InetAddress.getLocalHost().getHostName();
+        } catch (Exception e) {
+            host = "pod";
+        }
+        this.owner = host + "-" + UUID.randomUUID().toString().substring(0, 8);
+        Gauge.builder("wire.outbox.pending", pending, AtomicLong::get)
+                .description("Wires waiting for redelivery to App 2").register(registry);
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        try {
+            store.createIndexes();
+        } catch (RuntimeException e) {
+            log.warn("index_creation_deferred error={}", e.toString());
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${wire.uwt.outbox.poll-interval:10s}", initialDelayString = "5s")
+    void poll() {
+        try {
+            Instant now = clock.instant();
+            pending.set(store.countByStatus(WireModels.PENDING_RETRY));
+            if (!store.tryLock("outbox", owner, now, now.plus(props.outbox().lockTtl()))) {
+                return;
+            }
+            var due = store.due(now, now.minus(props.outbox().staleAfter()), props.outbox().batchSize());
+            for (String id : due) {
+                var w = service.deliver(id);
+                log.info("outbox_redelivery transaction_id={} status={} attempts={}", id, w.status(), w.attempts());
+            }
+            if (!due.isEmpty()) {
+                pending.set(store.countByStatus(WireModels.PENDING_RETRY));
+            }
+        } catch (RuntimeException e) {
+            log.warn("outbox_poll_failed error={}", e.toString());
+        }
+    }
+}

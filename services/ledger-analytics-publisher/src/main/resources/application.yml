@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: ledger-analytics-publisher
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+server:
+  port: ${PORT:8084}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: ${HEALTH_SHOW_DETAILS:always}
+      group:
+        readiness:
+          include: readinessState,mongo,sink
+        dependencies:
+          include: streamLag
+  metrics:
+    tags:
+      service: ${spring.application.name}
+      region: ${REGION:local}
+      track: ${TRACK:blue}
+
+wire:
+  region: ${REGION:local}
+  mongo:
+    uri: ${MONGO_URI:mongodb://127.0.0.1:27027/?replicaSet=rs0}
+    database: ${MONGO_DB:wire-clearance}
+  publisher:
+    sink: ${LEDGER_SINK:log}
+    pubsub:
+      project-id: ${GCP_PROJECT_ID:}
+      topic: ${PUBSUB_TOPIC:wire-ledger-events}
+      emulator-host: ${PUBSUB_EMULATOR_HOST:}
+    lease-name: ledger-publisher
+    lease-ttl: ${LEASE_TTL:30s}
+    lease-renew: ${LEASE_RENEW:10s}
+    max-lag: ${MAX_LAG:60s}

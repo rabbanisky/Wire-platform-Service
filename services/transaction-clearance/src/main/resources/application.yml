@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: transaction-clearance
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  threads:
+    virtual:
+      enabled: true
+server:
+  port: ${PORT:8083}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: ${HEALTH_SHOW_DETAILS:always}
+      group:
+        readiness:
+          include: readinessState,mongo
+  metrics:
+    tags:
+      service: ${spring.application.name}
+      region: ${REGION:local}
+      track: ${TRACK:blue}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+wire:
+  region: ${REGION:local}
+  mongo:
+    uri: ${MONGO_URI:mongodb://127.0.0.1:27027/?replicaSet=rs0}
+    database: ${MONGO_DB:wire-clearance}
+  clearance:
+    shared-secret: ${SHARED_SECRET:local-dev-secret}
+    hard-limit: ${HARD_LIMIT:50000}
+    max-upstream-risk: ${MAX_UPSTREAM_RISK:30}
+    daily-cap: ${DAILY_CAP:100000}
+    structuring-low: ${STRUCTURING_LOW:8000}
+    structuring-high: ${STRUCTURING_HIGH:9999.99}
+    structuring-count: ${STRUCTURING_COUNT:3}
+    window-seconds: ${WINDOW_SECONDS:86400}

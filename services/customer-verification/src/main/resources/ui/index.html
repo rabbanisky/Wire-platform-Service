@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wire desk · verification and clearance</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="masthead">
+    <h1>Wire desk</h1>
+    <p class="masthead-sub">Each wire is checked in cluster A, then settled in cluster B.</p>
+    <p id="link-status" class="link-status" role="status">Checking clearance link…</p>
+  </header>
+
+  <main class="desk">
+    <section class="panel entry" aria-labelledby="entry-h">
+      <h2 id="entry-h">New wire</h2>
+
+      <label for="sim">Start from a simulated wire</label>
+      <select id="sim"><option value="">Enter details manually</option></select>
+
+      <form id="wire-form" novalidate>
+        <label for="customer">Customer</label>
+        <select id="customer" required></select>
+        <p id="customer-meta" class="hint"></p>
+
+        <div class="row">
+          <div>
+            <label for="amount">Amount (CAD)</label>
+            <input id="amount" type="number" min="0" step="0.01" inputmode="decimal" required>
+          </div>
+          <div>
+            <label for="country">Country</label>
+            <input id="country" maxlength="2" placeholder="CA" required autocomplete="off">
+          </div>
+        </div>
+
+        <label for="city">City</label>
+        <input id="city" placeholder="Calgary" autocomplete="off">
+
+        <div class="row row-time">
+          <div>
+            <label for="when">Local date and time</label>
+            <input id="when" type="datetime-local" required>
+          </div>
+          <div>
+            <label for="offset">UTC offset</label>
+            <input id="offset" placeholder="-07:00" pattern="[+-][0-9]{2}:[0-9]{2}" required>
+          </div>
+        </div>
+
+        <label for="txid">Transaction ID <span class="optional">(optional, makes retries safe)</span></label>
+        <input id="txid" autocomplete="off">
+
+        <div class="actions">
+          <button type="submit" id="submit" class="primary">Verify and send to clearance</button>
+          <button type="button" id="verify-only" class="quiet">Verify only</button>
+        </div>
+        <p id="form-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="panel outcome" aria-labelledby="out-h" aria-live="polite">
+      <h2 id="out-h">Decision</h2>
+      <p id="empty" class="empty">Pick a simulated wire or fill in the form, then send it. The decision and the reason for each stage will appear here.</p>
+
+      <div id="result" hidden>
+        <p id="verdict" class="verdict"></p>
+        <ol class="track">
+          <li id="stage-1" class="stage">
+            <h3>Verification <span class="where">cluster A</span></h3>
+            <p class="stage-result" id="s1-result"></p>
+            <ul class="reasons" id="s1-reasons"></ul>
+          </li>
+          <li id="stage-2" class="stage">
+            <h3>Clearance <span class="where">cluster B</span></h3>
+            <p class="stage-result" id="s2-result"></p>
+            <ul class="reasons" id="s2-reasons"></ul>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="panel ledger" aria-labelledby="led-h">
+      <div class="ledger-head">
+        <h2 id="led-h">Clearance ledger</h2>
+        <button type="button" id="refresh" class="quiet">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Transaction</th><th>Customer</th><th class="num">Amount</th><th>Status</th><th>Settlement</th><th>Processed</th></tr></thead>
+          <tbody id="ledger-body"></tbody>
+        </table>
+      </div>
+      <p id="ledger-empty" class="empty" hidden>No wires have been processed yet.</p>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
