@@ -63,6 +63,12 @@ resource "google_container_cluster" "c" {
   release_channel { channel = "REGULAR" }
 
   depends_on = [google_compute_router_nat.nat]
+
+  # GKE does not store authorized networks when the IP endpoint is disabled, so Terraform would otherwise show this
+  # block as a change on every plan. The control plane is still IP-less (ip_endpoints_config.enabled = false above).
+  lifecycle {
+    ignore_changes = [master_authorized_networks_config]
+  }
 }
 
 resource "google_gke_hub_feature" "mcs" {
