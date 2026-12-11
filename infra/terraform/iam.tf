@@ -38,17 +38,13 @@ resource "google_service_account_iam_member" "deployer_wif" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}"
 }
 
-# Terraform runs only from the main branch.
+# Terraform runs only from the main branch of this repository (the provider already restricts the repository).
+# Matched on the verified `ref` attribute, not on the subject: this repo uses GitHub's immutable subject claims
+# (repo:owner@id/name@id:...), so a name-based subject would never match.
 resource "google_service_account_iam_member" "terraform_wif" {
   service_account_id = google_service_account.terraform.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_repo}:ref:refs/heads/main"
-}
-
-resource "google_service_account_iam_member" "terraform_wif_env" {
-  service_account_id = google_service_account.terraform.name
-  role               = "roles/iam.workloadIdentityUser"
-  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_repo}:environment:infra"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.ref/refs/heads/main"
 }
 
 resource "google_project_iam_member" "deployer" {

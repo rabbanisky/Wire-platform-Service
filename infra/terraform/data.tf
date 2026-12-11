@@ -42,12 +42,8 @@ resource "google_bigquery_table" "ledger_dedup" {
   deletion_protection = false
   view {
     use_legacy_sql = false
-    query          = <<-SQL
-      SELECT * EXCEPT (rn) FROM (
-        SELECT *, ROW_NUMBER() OVER (PARTITION BY transaction_id ORDER BY published_at DESC) AS rn
-        FROM `${var.project_id}.wire_analytics.clearance_ledger`
-      ) WHERE rn = 1
-    SQL
+    # single-line string: a heredoc would carry Windows CRLF line endings into BigQuery and cause a permanent diff
+    query = "SELECT * EXCEPT (rn) FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY transaction_id ORDER BY published_at DESC) AS rn FROM `${var.project_id}.wire_analytics.clearance_ledger`) WHERE rn = 1"
   }
   depends_on = [google_bigquery_table.ledger]
 }
