@@ -1,16 +1,19 @@
-# One StatefulSet per cluster (central: 3 members, east: 2). Variables: SITE (central|east) MEMBERS PRIORITY
+# One single-replica StatefulSet per replica-set member (central: 3, east: 2), because every member needs its own
+# hostAliases: its own name must resolve to 127.0.0.1 (a pod cannot reach its own internal load-balancer address, which
+# breaks MongoDB's "find myself in the config" check) and the other members' names to their load-balancer IPs.
+# Variables: MEMBER (e.g. mongo-central-0) SITE (central|east) HOST_ALIASES
 apiVersion: apps/v1
 kind: StatefulSet
-metadata: { name: mongo-${SITE}, namespace: wire }
+metadata: { name: ${MEMBER}, namespace: wire, labels: { app: mongo, site: "${SITE}", member: ${MEMBER} } }
 spec:
-  serviceName: mongo-${SITE}
-  replicas: ${MEMBERS}
-  podManagementPolicy: Parallel
-  selector: { matchLabels: { app: mongo, site: "${SITE}" } }
+  serviceName: ${MEMBER}
+  replicas: 1
+  selector: { matchLabels: { app: mongo, member: ${MEMBER} } }
   template:
     metadata:
-      labels: { app: mongo, site: "${SITE}" }
+      labels: { app: mongo, site: "${SITE}", member: ${MEMBER} }
     spec:
+${HOST_ALIASES}
       terminationGracePeriodSeconds: 60
       securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
       initContainers:
