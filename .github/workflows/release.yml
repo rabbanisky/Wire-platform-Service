@@ -68,7 +68,7 @@ jobs:
       - name: Sign (keyless, GitHub OIDC)
         run: |
           gcloud auth configure-docker us-docker.pkg.dev --quiet
-          DIGEST="$(gcloud artifacts docker images describe "$REGISTRY/${{ matrix.service }}:${{ github.sha }}" --format='value(image_summary.digest)')"
+          DIGEST="$(cat services/${{ matrix.service }}/target/jib-image.digest)"   # written by Jib; avoids needing Container Analysis permissions
           cosign sign --yes "$REGISTRY/${{ matrix.service }}@${DIGEST}"
 
   stage:
