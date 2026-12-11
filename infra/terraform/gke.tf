@@ -50,8 +50,14 @@ resource "google_container_cluster" "c" {
     workload_pool = "${var.project_id}.svc.id.goog"
   }
 
+  # Autopilot requires system monitoring and logging; Managed Prometheus is added on top.
   monitoring_config {
+    enable_components = ["SYSTEM_COMPONENTS"]
     managed_prometheus { enabled = true }
+  }
+
+  logging_config {
+    enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]
   }
 
   release_channel { channel = "REGULAR" }

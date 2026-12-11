@@ -73,10 +73,14 @@ resource "google_pubsub_topic_iam_member" "publisher" {
   topic  = google_pubsub_topic.ledger.name
   role   = "roles/pubsub.publisher"
   member = "principal://iam.googleapis.com/projects/${data.google_project.current.number}/locations/global/workloadIdentityPools/${var.project_id}.svc.id.goog/subject/ns/wire/sa/ledger-analytics-publisher"
+  # the workload identity pool (PROJECT.svc.id.goog) only exists once a cluster does
+  depends_on = [google_container_cluster.c]
 }
 
 resource "google_project_iam_member" "otel_metrics" {
   project = var.project_id
   role    = "roles/monitoring.metricWriter"
   member  = "principal://iam.googleapis.com/projects/${data.google_project.current.number}/locations/global/workloadIdentityPools/${var.project_id}.svc.id.goog/subject/ns/wire/sa/otel-collector"
+  # the workload identity pool (PROJECT.svc.id.goog) only exists once a cluster does
+  depends_on = [google_container_cluster.c]
 }
