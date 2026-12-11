@@ -1,0 +1,28 @@
+groups:
+  - name: wire-platform
+    rules:
+      - alert: WireComponentDown
+        expr: min by (service, component, region) (wire_health_up) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.service }}/{{ $labels.component }} is DOWN in {{ $labels.region }}" }
+      - alert: WireOutboxBacklog
+        expr: sum by (region) (wire_outbox_pending) > 20
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "App 2 unreachable or slow: {{ $value }} wires waiting for retry in {{ $labels.region }}" }
+      - alert: WireLedgerStreamLag
+        expr: max(wire_ledger_stream_lag_seconds) > 60
+        for: 3m
+        labels: { severity: warning }
+        annotations: { summary: "Analytics export is {{ $value }}s behind" }
+      - alert: WireNoPublisherLeader
+        expr: sum(wire_publisher_is_leader) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "No ledger publisher holds the lease: BigQuery is not receiving events" }
+      - alert: WireHigh5xx
+        expr: sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "More than 5% of requests fail" }

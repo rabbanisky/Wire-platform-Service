@@ -1,0 +1,155 @@
+name: Release
+# main -> CI -> Build -> Scan -> Stage (new colour, no traffic) -> Approve -> Blue/Green cutover -> Monitor -> Rollback
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "infra/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  PROJECT: ${{ vars.GCP_PROJECT_ID }}
+  REGISTRY: us-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/wire
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: ci
+    # Skipped (with everything after it) until the GCP variables exist; see docs/DEPLOY.md
+    if: ${{ vars.WIF_PROVIDER != '' }}
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ github.sha }}
+    strategy:
+      fail-fast: true
+      matrix:
+        service: [user-wire-transaction, customer-verification, transaction-clearance, ledger-analytics-publisher]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push image (Jib, distroless-style JRE base, non-root)
+        run: |
+          TOKEN="$(gcloud auth print-access-token)"
+          mvn -B -ntp -DskipTests -pl libs/wire-common install
+          mvn -B -ntp -DskipTests -pl "services/${{ matrix.service }}" package com.google.cloud.tools:jib-maven-plugin:build \
+            -Dimage.registry="$REGISTRY" -Dimage.tag="${{ github.sha }}" \
+            -Djib.to.auth.username=oauth2accesstoken -Djib.to.auth.password="$TOKEN"
+      - name: Registry token for the scanner
+        id: token
+        run: echo "token=$(gcloud auth print-access-token)" >> "$GITHUB_OUTPUT"
+      - name: Scan the image (fail on fixable CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        env:
+          TRIVY_USERNAME: oauth2accesstoken
+          TRIVY_PASSWORD: ${{ steps.token.outputs.token }}
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign (keyless, GitHub OIDC)
+        run: |
+          gcloud auth configure-docker us-docker.pkg.dev --quiet
+          DIGEST="$(gcloud artifacts docker images describe "$REGISTRY/${{ matrix.service }}:${{ github.sha }}" --format='value(image_summary.digest)')"
+          cosign sign --yes "$REGISTRY/${{ matrix.service }}@${DIGEST}"
+
+  stage:
+    needs: build
+    runs-on: ubuntu-latest
+    outputs:
+      color: ${{ steps.pick.outputs.color }}
+      active: ${{ steps.pick.outputs.active }}
+      ip: ${{ steps.pick.outputs.ip }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+        with: { install_components: "kubectl,gke-gcloud-auth-plugin" }
+      - name: Pick the idle colour
+        id: pick
+        run: |
+          source deploy/scripts/lib.sh; creds
+          W="$(k central -n wire get httproute user-wire-transaction -o jsonpath='{.spec.rules[2].backendRefs[*].weight}' 2>/dev/null || true)"
+          BLUE="${W%% *}"; GREEN="${W##* }"
+          if [ -z "$W" ]; then ACTIVE=none; COLOR=blue
+          elif [ "${BLUE:-0}" -ge "${GREEN:-0}" ]; then ACTIVE=blue; COLOR=green
+          else ACTIVE=green; COLOR=blue; fi
+          echo "color=$COLOR"  >> "$GITHUB_OUTPUT"
+          echo "active=$ACTIVE" >> "$GITHUB_OUTPUT"
+          echo "ip=$(gcloud compute addresses describe wire-gateway-ip --global --project "$PROJECT" --format='value(address)')" >> "$GITHUB_OUTPUT"
+          echo "active=$ACTIVE, deploying $COLOR"
+      - name: Deploy idle colour to both clusters (no traffic)
+        run: deploy/scripts/deploy.sh "${{ steps.pick.outputs.color }}" "${{ github.sha }}"
+      - name: First release only - open the Gateway with the new colour
+        if: steps.pick.outputs.active == 'none'
+        run: deploy/scripts/traffic.sh 100 0
+      - name: Smoke test the staged colour through the Gateway (pinned by header)
+        run: |
+          IP="${{ steps.pick.outputs.ip }}"
+          for i in $(seq 1 90); do   # a new Gateway can take several minutes to program
+            curl -sf -H "x-wire-track: ${{ steps.pick.outputs.color }}" "http://$IP/actuator/health/readiness" >/dev/null && break
+            sleep 10
+          done
+          mvn -B -ntp -pl e2e-tests verify -De2e.baseUrl="http://$IP" -De2e.track="${{ steps.pick.outputs.color }}"
+
+  approve:
+    needs: stage
+    runs-on: ubuntu-latest
+    # Configure required reviewers on the "production" environment (Settings -> Environments).
+    environment: production
+    steps:
+      - run: echo "Approved - shifting traffic to ${{ needs.stage.outputs.color }}"
+
+  cutover:
+    needs: [stage, approve]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+        with: { install_components: "kubectl,gke-gcloud-auth-plugin" }
+      - name: Progressive shift 10% -> 50% -> 100% with monitoring
+        env:
+          NEW: ${{ needs.stage.outputs.color }}
+          OLD: ${{ needs.stage.outputs.active }}
+          IP: ${{ needs.stage.outputs.ip }}
+        run: |
+          set_weights() { # new-colour weight
+            if [ "$NEW" = blue ]; then deploy/scripts/traffic.sh "$1" "$((100 - $1))"; else deploy/scripts/traffic.sh "$((100 - $1))" "$1"; fi
+          }
+          if [ "$OLD" = none ]; then echo "first release: already at 100%"; exit 0; fi
+          for w in 10 50 100; do
+            set_weights "$w"
+            deploy/scripts/monitor.sh "http://$IP" "$([ "$w" = 100 ] && echo 5 || echo 2)"
+          done
+      - name: Roll back (restore the previous colour to 100%)
+        if: failure() && needs.stage.outputs.active != 'none'
+        env:
+          OLD: ${{ needs.stage.outputs.active }}
+        run: |
+          if [ "$OLD" = blue ]; then deploy/scripts/traffic.sh 100 0; else deploy/scripts/traffic.sh 0 100; fi
+          echo "::error::rolled back to $OLD"

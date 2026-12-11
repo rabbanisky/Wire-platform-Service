@@ -32,6 +32,8 @@ class WireJourneyE2EIT {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private static String base;
+    /** Pins every request to one colour through the Gateway (x-wire-track), used to smoke-test before cutover. */
+    private static String track;
 
     /** Expected final outcome per scenario, identical to the Python platform. Order matters for structuring. */
     private static final Map<String, String> EXPECTED = new LinkedHashMap<>();
@@ -55,6 +57,8 @@ class WireJourneyE2EIT {
         String url = System.getProperty("e2e.baseUrl", System.getenv("E2E_BASE_URL"));
         assumeTrue(url != null && !url.isBlank(), "e2e.baseUrl not set: skipping end-to-end tests");
         base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+        String t = System.getProperty("e2e.track", System.getenv("E2E_TRACK"));
+        track = t == null || t.isBlank() ? null : t;
     }
 
     @Test
@@ -132,13 +136,17 @@ class WireJourneyE2EIT {
     }
 
     private static HttpResponse<String> get(String path) throws Exception {
-        return HTTP.send(HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(20)).GET().build(),
+        return HTTP.send(pin(HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(20))).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 
     private static HttpResponse<String> post(String path, String json) throws Exception {
-        return HTTP.send(HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(30))
+        return HTTP.send(pin(HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(30)))
                         .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json)).build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static HttpRequest.Builder pin(HttpRequest.Builder b) {
+        return track == null ? b : b.header("x-wire-track", track);
     }
 }

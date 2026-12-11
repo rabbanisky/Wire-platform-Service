@@ -1,0 +1,66 @@
+name: Infra
+# Terraform: PR -> fmt/validate (see ci.yml). Apply is manual and runs only from main.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Apply after the plan"
+        type: boolean
+        default: false
+      platform:
+        description: "Also (re)deploy MongoDB replica set and the OTel collectors"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+  TF_VAR_billing_account: ${{ vars.GCP_BILLING_ACCOUNT }}
+  TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
+  TF_VAR_folder_id: ${{ vars.GCP_FOLDER_ID }}
+  TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+  PROJECT: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  terraform:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.TERRAFORM_SA }}
+      - uses: hashicorp/setup-terraform@v3
+      - name: Init
+        working-directory: infra/terraform
+        run: terraform init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      - name: Plan
+        working-directory: infra/terraform
+        run: terraform plan -input=false -out=tfplan
+      - name: Apply
+        if: inputs.apply
+        working-directory: infra/terraform
+        run: terraform apply -input=false tfplan
+
+  platform:
+    if: inputs.platform && github.ref == 'refs/heads/main'
+    needs: terraform
+    runs-on: ubuntu-latest
+    environment: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.TERRAFORM_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+        with: { install_components: "kubectl,gke-gcloud-auth-plugin" }
+      - name: MongoDB replica set (3 central + 2 east)
+        run: deploy/scripts/mongo-up.sh
+      - name: OTel collectors (Google Managed Prometheus + Grafana Cloud if configured)
+        run: deploy/scripts/observability.sh

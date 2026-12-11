@@ -1,0 +1,115 @@
+# Rendered once per service and colour by deploy/scripts/deploy.sh (envsubst).
+# Variables: SVC PORT COLOR REGISTRY TAG REGION PROJECT SA REPLICAS MAX_REPLICAS EXTRA_ENV INGRESS_FROM
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ${SVC}-${COLOR}
+  namespace: wire
+  labels: { app: ${SVC}, track: ${COLOR} }
+spec:
+  replicas: ${REPLICAS}
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: ${SVC}, track: ${COLOR} }
+  template:
+    metadata:
+      labels: { app: ${SVC}, track: ${COLOR} }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "${PORT}"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      serviceAccountName: ${SA}
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: ${SVC}, track: ${COLOR} }
+      containers:
+        - name: app
+          image: ${REGISTRY}/${SVC}:${TAG}
+          ports: [{ name: http, containerPort: ${PORT} }]
+          env:
+            - { name: PORT, value: "${PORT}" }
+            - { name: REGION, value: "${REGION}" }
+            - { name: TRACK, value: "${COLOR}" }
+            - { name: HEALTH_SHOW_DETAILS, value: "when-authorized" }
+            - name: SHARED_SECRET
+              valueFrom: { secretKeyRef: { name: wire-secrets, key: SHARED_SECRET } }
+            - name: MONGO_URI
+              valueFrom: { secretKeyRef: { name: wire-secrets, key: MONGO_URI } }
+${EXTRA_ENV}
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop: { exec: { command: ["sleep", "10"] } }
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${SVC}-${COLOR}
+  namespace: wire
+  labels: { app: ${SVC}, track: ${COLOR} }
+spec:
+  selector: { app: ${SVC}, track: ${COLOR} }
+  ports: [{ name: http, port: ${PORT}, targetPort: http }]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: ${SVC}-${COLOR}, namespace: wire }
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: ${SVC}, track: ${COLOR} }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: ${SVC}-${COLOR}, namespace: wire }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: ${SVC}-${COLOR} }
+  minReplicas: ${REPLICAS}
+  maxReplicas: ${MAX_REPLICAS}
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: ${SVC}-${COLOR}, namespace: wire }
+spec:
+  podSelector:
+    matchLabels: { app: ${SVC}, track: ${COLOR} }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+${INGRESS_FROM}
+      ports: [{ port: ${PORT} }]
