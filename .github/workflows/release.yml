@@ -47,6 +47,7 @@ jobs:
       - name: Build and push image (Jib, distroless-style JRE base, non-root)
         run: |
           TOKEN="$(gcloud auth print-access-token)"
+          mvn -B -ntp -DskipTests -N install
           mvn -B -ntp -DskipTests -pl libs/wire-common install
           mvn -B -ntp -DskipTests -pl "services/${{ matrix.service }}" package com.google.cloud.tools:jib-maven-plugin:build \
             -Dimage.registry="$REGISTRY" -Dimage.tag="${{ github.sha }}" \
