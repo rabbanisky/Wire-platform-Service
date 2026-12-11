@@ -14,7 +14,7 @@ APP_PW="$(secret wire-mongo-app)"
 # Optional one-time reset (MONGO_RESET=true) to recreate never-initiated members with new sizes. Refuses once the
 # replica set exists, because the volumes would then hold real data.
 if [ "${MONGO_RESET:-false}" = true ]; then
-  INIT="$(k central -n wire exec mongo-central-0-0 -c mongo -- mongosh --quiet --eval 'try{rs.status().ok}catch(e){0}' 2>/dev/null | tail -1 || true)"
+  INIT="$(k central -n wire exec mongo-central-0-0 -c mongo -- mongosh --quiet -u root -p "$ROOT_PW" --authenticationDatabase admin --eval 'try{rs.status().ok}catch(e){0}' 2>/dev/null | tail -1 || true)"
   [ "$INIT" = "1" ] && { echo "refusing to reset: the replica set is initiated and its volumes hold data"; exit 1; }
   for m in "${MEMBERS[@]}"; do
     s="$(member_site "$m")"
@@ -54,7 +54,8 @@ done
 for m in "${MEMBERS[@]}"; do k "$(member_site "$m")" -n wire rollout status "statefulset/$m" --timeout=900s; done
 
 # Initiate the set once. Central members get priority 2 so the primary stays in us-central1.
-STATUS="$(k central -n wire exec mongo-central-0-0 -c mongo -- mongosh --quiet --eval 'try{rs.status().ok}catch(e){0}' 2>/dev/null | tail -1 || echo 0)"
+# rs.status() needs authentication once the set exists, so check as root (before the first init root does not exist: 0).
+STATUS="$(k central -n wire exec mongo-central-0-0 -c mongo -- mongosh --quiet -u root -p "$ROOT_PW" --authenticationDatabase admin --eval 'try{rs.status().ok}catch(e){0}' 2>/dev/null | tail -1 || echo 0)"
 if [ "$STATUS" != "1" ]; then
   echo "initiating replica set rs0"
   CFG="{_id:'rs0', members:["
