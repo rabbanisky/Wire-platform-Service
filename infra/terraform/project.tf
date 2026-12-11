@@ -10,12 +10,13 @@ locals {
 }
 
 resource "google_project" "this" {
-  count           = var.create_project ? 1 : 0
-  name            = var.project_id
-  project_id      = var.project_id
-  billing_account = var.billing_account
-  org_id          = var.folder_id == "" && var.org_id != "" ? var.org_id : null
-  folder_id       = var.folder_id != "" ? var.folder_id : null
+  count               = var.create_project ? 1 : 0
+  auto_create_network = false
+  name                = var.project_id
+  project_id          = var.project_id
+  billing_account     = var.billing_account
+  org_id              = var.folder_id == "" && var.org_id != "" ? var.org_id : null
+  folder_id           = var.folder_id != "" ? var.folder_id : null
 
   lifecycle {
     precondition {
