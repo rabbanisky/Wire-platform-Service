@@ -20,6 +20,15 @@ resource "google_container_cluster" "c" {
     enable_private_endpoint = true
   }
 
+  # Only the VPC ranges may use any IP-based path to the control plane (there is no public IP endpoint anyway).
+  master_authorized_networks_config {
+    gcp_public_cidrs_access_enabled = false
+    cidr_blocks {
+      cidr_block   = each.value.cidr
+      display_name = "wire-${each.key}-subnet"
+    }
+  }
+
   control_plane_endpoints_config {
     dns_endpoint_config {
       allow_external_traffic = true
