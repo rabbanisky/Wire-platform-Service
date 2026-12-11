@@ -25,8 +25,9 @@ jobs:
 
   build:
     needs: ci
-    # Skipped (with everything after it) until the GCP variables exist; see docs/DEPLOY.md
-    if: ${{ vars.WIF_PROVIDER != '' }}
+    # Skipped (with everything after it) until GCP is ready AND the MongoDB/collector step of the Infra workflow
+    # has run: set the repository variable RELEASE_ENABLED=true afterwards. See docs/DEPLOY.md
+    if: ${{ vars.WIF_PROVIDER != '' && vars.RELEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ github.sha }}

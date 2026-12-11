@@ -58,7 +58,7 @@ an IP allowlist and without self-hosted runners.
    printf '%s' '<token>'       | gcloud secrets versions add grafana-cloud-token       --data-file=- --project wireplatformservice
    ```
    and re-run **Infra** (platform) so collectors pick them up. Import `deploy/grafana/wire-platform-dashboard.json` and `deploy/grafana/alert-rules.yaml`.
-8. Merge to `main` (or run **Release**). The first release goes live on blue at 100%; later releases stage green, wait for approval, then shift traffic.
+8. Merge to `main`, run the **Infra** workflow (step 6), then set the variable `RELEASE_ENABLED=true` (the release is skipped until then, because it needs MongoDB) and run **Release**. The first release goes live on blue at 100%; later releases stage green, wait for approval, then shift traffic.
    On the very first release the Gateway needs about 10 minutes and the managed certificate up to ~45 minutes, so the smoke test waits that long.
 
 ## Release, cutover, rollback
