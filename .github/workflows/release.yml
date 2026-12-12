@@ -1,9 +1,8 @@
 name: Release
 # main -> CI -> Build -> Scan -> Stage (new colour, no traffic) -> Approve -> Blue/Green cutover -> Monitor -> Rollback
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "infra/**"]
+  # Manual only: every push to main used to stage an idle colour, and under the current quota the staged pods stay Pending.
+  # Run it from Actions > Release > Run workflow (or: gh workflow run release.yml --ref main).
   workflow_dispatch:
 
 permissions:
