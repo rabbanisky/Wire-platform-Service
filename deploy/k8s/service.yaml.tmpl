@@ -51,7 +51,7 @@ ${HOST_ALIASES}
               valueFrom: { secretKeyRef: { name: wire-secrets, key: MONGO_URI } }
 ${EXTRA_ENV}
           resources:
-            requests: { cpu: 100m, memory: 512Mi }   # small on purpose: the project quota allows only 2 nodes per region
+            requests: { cpu: 50m, memory: 320Mi }   # both colours must fit on 2 nodes per region (quota); CPU can burst, memory limit unchanged
             limits: { memory: 768Mi }
           securityContext:
             allowPrivilegeEscalation: false
@@ -61,7 +61,7 @@ ${EXTRA_ENV}
           startupProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 3
-            failureThreshold: 40
+            failureThreshold: 80   # up to 4 min to start: less reserved CPU can slow JVM boot
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 10
