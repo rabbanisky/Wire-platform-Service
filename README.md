@@ -122,7 +122,8 @@ Submit in order: `T-0006` to `T-0008` depend on each other.
 
 - One leader across both regions; takeover in ~30 s.
 - At-least-once delivery, ordered per customer; deduplicated by `clearance_ledger_dedup`.
-- Alert when lag exceeds 60 s.
+- Lag grows while publishing fails; alert rule at 60 s in `deploy/grafana/`, not loaded automatically.
+- No usable stream position → the ledger is replayed from the last published entry.
 - Contains only `SETTLED` and `REJECTED` wires.
 
 ## Architecture
@@ -211,7 +212,7 @@ flowchart LR
     T([Manual start]) --> CI["Build · Test"] --> SC["Scan · Sign"] --> ST["Stage idle colour<br/>smoke test"]
     ST --> AP["Approval step"] --> TR["10 % → 50 % → 100 %"]
     TR -->|healthy| OK([Old colour to 0])
-    TR -->|3 failed checks| RB([Roll back])
+    TR -->|failed calls or 5xx above 5 %| RB([Roll back])
 ```
 
 - Test a colour before it takes traffic: header `x-wire-track: blue|green`.
