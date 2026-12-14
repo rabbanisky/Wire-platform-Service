@@ -2,6 +2,7 @@ package com.wireplatform.uwt;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import com.wireplatform.common.web.Correlation;
 import java.net.InetAddress;
 import java.time.Clock;
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -56,6 +58,20 @@ class OutboxRetrier implements ApplicationRunner {
         }
     }
 
+    /** A redelivery has no incoming request, so it gets its own ids to follow it across services. */
+    private void redeliver(String id, Instant staleBefore) {
+        String requestId = Correlation.newRequestId();
+        MDC.put(Correlation.MDC_REQUEST_ID, requestId);
+        MDC.put(Correlation.MDC_TRACE_ID, requestId);
+        try {
+            service.redeliver(id, staleBefore).ifPresent(w -> log.info(
+                    "outbox_redelivery transaction_id={} status={} attempts={}", id, w.status(), w.attempts()));
+        } finally {
+            MDC.remove(Correlation.MDC_REQUEST_ID);
+            MDC.remove(Correlation.MDC_TRACE_ID);
+        }
+    }
+
     @Scheduled(fixedDelayString = "${wire.uwt.outbox.poll-interval:10s}", initialDelayString = "5s")
     void poll() {
         try {
@@ -73,8 +89,7 @@ class OutboxRetrier implements ApplicationRunner {
                     log.warn("outbox_lock_lost: stopping this batch");
                     break;
                 }
-                service.redeliver(id, staleBefore).ifPresent(w -> log.info(
-                        "outbox_redelivery transaction_id={} status={} attempts={}", id, w.status(), w.attempts()));
+                redeliver(id, staleBefore);
             }
             if (!due.isEmpty()) {
                 pending.set(store.countByStatus(WireModels.PENDING_RETRY));

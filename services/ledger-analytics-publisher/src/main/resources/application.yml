@@ -7,6 +7,10 @@ server:
   port: ${PORT:8084}
   shutdown: graceful
 
+logging:
+  pattern:
+    correlation: "[%X{request_id:-},%X{trace_id:-}] "
+
 management:
   endpoints:
     web:

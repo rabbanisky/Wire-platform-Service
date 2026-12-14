@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Tests monitor.sh with stand-ins for curl, gcloud and sleep.   monitor_test.sh
+HERE="$(cd "$(dirname "$0")" && pwd)"
+STUB="$(mktemp -d)"; trap 'rm -rf "$STUB"' EXIT
+cat >"$STUB/curl" <<'STUBEOF'
+#!/usr/bin/env bash
+args="$*"
+if [[ "$args" == *api/v1/query* ]]; then
+  if [ -z "${RATIO:-}" ]; then echo '{"status":"success","data":{"resultType":"vector","result":[]}}'
+  else echo "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1,\"$RATIO\"]}]}}"; fi
+  exit 0
+fi
+echo "$args" >>"$STUB_LOG"
+if [ -n "${BROKEN_PATH:-}" ] && [[ "$args" == *"$BROKEN_PATH"* ]]; then printf 500; else printf 200; fi
+STUBEOF
+printf '#!/usr/bin/env bash\necho token\n' >"$STUB/gcloud"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$STUB/sleep"
+chmod +x "$STUB"/*
+export STUB_LOG="$STUB/calls.log"
+
+failures=0
+run() { # name expected-exit ratio broken-path
+  : >"$STUB_LOG"
+  PATH="$STUB:$PATH" RATIO="$3" BROKEN_PATH="$4" bash "$HERE/monitor.sh" https://app.example 1 green >"$STUB/out" 2>&1
+  local rc=$?
+  if [ "$rc" = "$2" ]; then echo "PASS $1"; else echo "FAIL $1: exit $rc, expected $2"; sed 's/^/    /' "$STUB/out"; failures=$((failures + 1)); fi
+}
+run "healthy colour passes" 0 0 ""
+run "5xx ratio above 5% rolls back" 1 0.2 ""
+run "no error metrics rolls back" 1 "" ""
+run "unusable ratio rolls back" 1 NaN ""
+run "failing application call rolls back" 1 0 /api/v1/customers
+run "healthy again" 0 0.01 ""
+if grep -qv 'x-wire-track: green' "$STUB_LOG"; then echo "FAIL probes are not all pinned to the new colour"; failures=$((failures + 1)); else echo "PASS probes are pinned to the new colour"; fi
+exit $((failures > 0))

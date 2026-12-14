@@ -76,3 +76,5 @@ jobs:
         working-directory: infra/terraform
       - name: Shell scripts parse
         run: for f in scripts/*.sh deploy/scripts/*.sh; do bash -n "$f"; done
+      - name: Release monitor tests
+        run: bash deploy/scripts/monitor_test.sh

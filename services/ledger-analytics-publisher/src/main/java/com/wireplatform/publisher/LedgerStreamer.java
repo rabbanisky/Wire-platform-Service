@@ -9,7 +9,9 @@ import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Aggregates;
 import com.mongodb.client.model.Filters;
-import com.mongodb.client.model.ReplaceOptions;
+import com.mongodb.client.model.Sorts;
+import com.mongodb.client.model.UpdateOptions;
+import com.mongodb.client.model.Updates;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -18,14 +20,17 @@ import java.net.InetAddress;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.bson.BsonDocument;
 import org.bson.Document;
+import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +41,8 @@ import org.springframework.stereotype.Component;
  * Leader-only loop: open a change stream on wire-clearance.ledger (inserts), publish each entry, then save the
  * resume token in analytics_checkpoint. The token is saved only AFTER the sink acknowledged, so a crash or a
  * Pub/Sub outage re-sends from the last acknowledged entry (at-least-once; BigQuery dedups by transaction_id).
+ * When there is no usable token (first start, or the oplog no longer holds it) the leader first replays the ledger
+ * itself from the last published entry, so nothing is skipped.
  */
 @Component
 public class LedgerStreamer implements SmartLifecycle {
@@ -43,6 +50,8 @@ public class LedgerStreamer implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(LedgerStreamer.class);
     static final String CHECKPOINT_ID = "ledger-to-pubsub";
     private static final int CHANGE_STREAM_HISTORY_LOST = 286;
+    /** Replay starts this far before the last published entry: transactions can commit out of order. */
+    private static final Duration REPLAY_OVERLAP = Duration.ofMinutes(5);
 
     private final MongoCollection<Document> ledger;
     private final MongoCollection<Document> checkpoints;
@@ -54,6 +63,8 @@ public class LedgerStreamer implements SmartLifecycle {
     private final AtomicBoolean leader = new AtomicBoolean();
     private final AtomicBoolean streaming = new AtomicBoolean();
     private final AtomicLong lagMillis = new AtomicLong();
+    /** When the oldest entry still waiting to be published was written; null when none is waiting. */
+    private final AtomicReference<Instant> waitingSince = new AtomicReference<>();
     private final AtomicLong lastProgress = new AtomicLong(System.currentTimeMillis());
     private final Counter published;
     private final Counter failures;
@@ -75,7 +86,7 @@ public class LedgerStreamer implements SmartLifecycle {
         this.lease = new LeaderLease(db, props.leaseName(), region + "/" + host + "-" + UUID.randomUUID().toString().substring(0, 6), region);
         this.published = Counter.builder("wire.ledger.published").description("Ledger events published").register(registry);
         this.failures = Counter.builder("wire.ledger.publish.errors").description("Publish or stream failures").register(registry);
-        Gauge.builder("wire.ledger.stream.lag.seconds", lagMillis, v -> v.get() / 1000.0)
+        Gauge.builder("wire.ledger.stream.lag.seconds", this, s -> s.lag().toMillis() / 1000.0)
                 .description("Seconds between a ledger entry being written and being published").register(registry);
         Gauge.builder("wire.publisher.is.leader", leader, v -> v.get() ? 1 : 0)
                 .description("1 on the pod that holds the publishing lease").register(registry);
@@ -89,8 +100,11 @@ public class LedgerStreamer implements SmartLifecycle {
         return streaming.get();
     }
 
+    /** Keeps growing while an entry cannot be published. */
     public Duration lag() {
-        return Duration.ofMillis(lagMillis.get());
+        Instant since = waitingSince.get();
+        return Duration.ofMillis(since == null ? lagMillis.get()
+                : Math.max(0, clock.instant().toEpochMilli() - since.toEpochMilli()));
     }
 
     // ---------------------------------------------------------------- lifecycle
@@ -137,9 +151,7 @@ public class LedgerStreamer implements SmartLifecycle {
                 stream();
             } catch (MongoCommandException e) {
                 if (e.getErrorCode() == CHANGE_STREAM_HISTORY_LOST) {
-                    // oplog no longer holds the saved position: restart from now; the nightly reconcile reports the gap
-                    log.error("change_stream_history_lost: restarting from now; run the reconcile job for the gap");
-                    checkpoints.deleteOne(eq("_id", CHECKPOINT_ID));
+                    onHistoryLost();
                 } else {
                     log.warn("ledger_stream_error error={}", e.toString());
                 }
@@ -161,39 +173,46 @@ public class LedgerStreamer implements SmartLifecycle {
     private boolean renewLease() {
         Instant now = clock.instant();
         boolean ok = lease.acquireOrRenew(now, now.plus(props.leaseTtl()));
+        if (!ok) {
+            waitingSince.set(null); // the other pod reports the lag now
+            lagMillis.set(0);
+        }
         if (ok != leader.getAndSet(ok)) {
             log.info(ok ? "lease_acquired holder={}" : "lease_lost holder={}", lease.holder());
         }
         return ok;
     }
 
+    /** The oplog no longer holds the saved token: drop it and keep the last published time to replay from. */
+    void onHistoryLost() {
+        log.error("change_stream_history_lost: replaying the ledger from the last published entry");
+        checkpoints.updateOne(eq("_id", CHECKPOINT_ID), Updates.unset("resume_token"));
+    }
+
     private void stream() throws Exception {
         Document cp = checkpoints.find(eq("_id", CHECKPOINT_ID)).first();
         var watch = ledger.watch(List.of(Aggregates.match(Filters.in("operationType", List.of("insert")))))
                 .maxAwaitTime(1, TimeUnit.SECONDS);
-        if (cp != null && cp.get("resume_token") instanceof Document token) {
-            watch = watch.resumeAfter(BsonDocument.parse(token.toJson()));
+        boolean resume = cp != null && cp.get("resume_token") instanceof Document;
+        if (resume) {
+            watch = watch.resumeAfter(BsonDocument.parse(((Document) cp.get("resume_token")).toJson()));
         }
-        Instant nextRenew = clock.instant().plus(props.leaseRenew());
+        // the stream is opened before any replay, so entries written during the replay are not missed
         try (MongoChangeStreamCursor<ChangeStreamDocument<Document>> cursor = watch.cursor()) {
             streaming.set(true);
-            log.info("ledger_stream_opened resumed={}", cp != null);
+            log.info("ledger_stream_opened resumed={}", resume);
+            Instant nextRenew = clock.instant().plus(props.leaseRenew());
+            if (!resume) {
+                if (!replay(cp)) {
+                    return;
+                }
+                saveToken(cursor.getResumeToken());
+            }
             while (running.get()) {
                 ChangeStreamDocument<Document> ev = cursor.tryNext();
                 if (ev != null && ev.getFullDocument() != null) {
-                    Document doc = ev.getFullDocument();
-                    Instant now = clock.instant();
-                    sink.publish(LedgerEvents.toMessage(doc, now), doc.getString("customer_id"));
-                    checkpoints.replaceOne(eq("_id", CHECKPOINT_ID), new Document("_id", CHECKPOINT_ID)
-                                    .append("resume_token", Document.parse(ev.getResumeToken().toJson()))
-                                    .append("last_transaction_id", doc.getString("transaction_id"))
-                                    .append("updated_at", Date.from(now)),
-                            new ReplaceOptions().upsert(true));
-                    published.increment();
-                    Date processed = doc.getDate("processed_at");
-                    lagMillis.set(processed == null ? 0 : Math.max(0, now.toEpochMilli() - processed.getTime()));
-                    lastProgress.set(System.currentTimeMillis());
-                } else if (ev == null) {
+                    publish(ev.getFullDocument(), ev.getResumeToken());
+                } else if (ev == null && waitingSince.get() == null) {
                     lagMillis.set(0); // caught up
                     lastProgress.set(System.currentTimeMillis());
                 }
@@ -206,6 +225,68 @@ public class LedgerStreamer implements SmartLifecycle {
                 }
             }
         }
+    }
+
+    /**
+     * Publishes ledger entries directly, oldest first: all of them when nothing was ever published, otherwise those
+     * from just before the last published one. Returns false if stopped or no longer leader.
+     */
+    private boolean replay(Document cp) throws Exception {
+        Date last = cp == null ? null : cp.getDate("last_processed_at") != null
+                ? cp.getDate("last_processed_at") : cp.getDate("updated_at");
+        Bson filter = last == null ? new Document()
+                : Filters.gte("processed_at", Date.from(last.toInstant().minus(REPLAY_OVERLAP)));
+        Instant nextRenew = clock.instant().plus(props.leaseRenew());
+        long count = 0;
+        for (Document doc : ledger.find(filter).sort(Sorts.ascending("processed_at"))) {
+            if (!running.get()) {
+                return false;
+            }
+            publish(doc, null);
+            count++;
+            if (clock.instant().isAfter(nextRenew)) {
+                if (!renewLease()) {
+                    return false;
+                }
+                nextRenew = clock.instant().plus(props.leaseRenew());
+            }
+        }
+        waitingSince.set(null);
+        if (count > 0) {
+            log.info("ledger_replayed entries={}", count);
+        }
+        return true;
+    }
+
+    /** Publishes one entry and records progress; the token is null during a replay. */
+    private void publish(Document doc, BsonDocument token) throws Exception {
+        Date processed = doc.getDate("processed_at");
+        Instant now = clock.instant();
+        waitingSince.compareAndSet(null, processed == null ? now : processed.toInstant());
+        sink.publish(LedgerEvents.toMessage(doc, now), doc.getString("customer_id"));
+        List<Bson> sets = new ArrayList<>(List.of(Updates.set("last_transaction_id", doc.getString("transaction_id")),
+                Updates.set("updated_at", Date.from(now))));
+        if (processed != null) {
+            sets.add(Updates.max("last_processed_at", processed));
+        }
+        if (token != null) {
+            sets.add(Updates.set("resume_token", Document.parse(token.toJson())));
+        }
+        save(Updates.combine(sets));
+        published.increment();
+        lagMillis.set(processed == null ? 0 : Math.max(0, clock.instant().toEpochMilli() - processed.getTime()));
+        waitingSince.set(null);
+        lastProgress.set(System.currentTimeMillis());
+    }
+
+    private void saveToken(BsonDocument token) {
+        if (token != null && checkpoints.countDocuments(eq("_id", CHECKPOINT_ID)) > 0) {
+            save(Updates.set("resume_token", Document.parse(token.toJson())));
+        }
+    }
+
+    private void save(Bson change) {
+        checkpoints.updateOne(eq("_id", CHECKPOINT_ID), change, new UpdateOptions().upsert(true));
     }
 
     /** Milliseconds since the loop last made progress (caught up or published). */

@@ -64,7 +64,7 @@ an IP allowlist and without self-hosted runners.
 ## Release, cutover, rollback
 * **Stage** deploys the idle colour to both clusters and runs the e2e suite through the Gateway, pinned to that colour with `x-wire-track`.
 * **Approve** is the `production` environment gate.
-* **Cutover** moves 10% -> 50% -> 100%, running `deploy/scripts/monitor.sh` (readiness polling) after each step. Any failure restores 100% to the previous colour.
+* **Cutover** moves 10% -> 50% -> 100%, running `deploy/scripts/monitor.sh` after each step (calls pinned to the new colour, then its 5xx ratio). Any failure restores 100% to the previous colour.
 * **Rollback** workflow: `switch` sends 100% to a colour that is still deployed; `retire` removes an idle colour.
 
 ## HA / DR proof (run and keep the output)
