@@ -65,9 +65,16 @@ class OutboxRetrier implements ApplicationRunner {
                 return;
             }
             var due = store.due(now, now.minus(props.outbox().staleAfter()), props.outbox().batchSize());
+            Instant staleBefore = now.minus(props.outbox().staleAfter());
             for (String id : due) {
-                var w = service.deliver(id);
-                log.info("outbox_redelivery transaction_id={} status={} attempts={}", id, w.status(), w.attempts());
+                Instant renewed = clock.instant();
+                // renewed before each wire: the batch can run far longer than the lock time
+                if (!store.tryLock("outbox", owner, renewed, renewed.plus(props.outbox().lockTtl()))) {
+                    log.warn("outbox_lock_lost: stopping this batch");
+                    break;
+                }
+                service.redeliver(id, staleBefore).ifPresent(w -> log.info(
+                        "outbox_redelivery transaction_id={} status={} attempts={}", id, w.status(), w.attempts()));
             }
             if (!due.isEmpty()) {
                 pending.set(store.countByStatus(WireModels.PENDING_RETRY));

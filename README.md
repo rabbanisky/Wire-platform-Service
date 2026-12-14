@@ -105,11 +105,14 @@ Submit in order: `T-0006` to `T-0008` depend on each other.
 
 | Failure | Behaviour |
 |---|---|
-| Duplicate submission | Original wire returned |
+| Same transaction ID, same details | Original wire returned |
+| Same transaction ID, different details | Refused with `409` |
 | App 2 unavailable | `PENDING_RETRY`: 5 attempts over ~2.5 min, then `FAILED` |
 | Clearance unavailable | 3 tries, then App 1 retries |
 | Customer data unavailable | Fail closed; no decision |
-| Wire database unavailable | User asked to retry; nothing half-saved |
+| Database error before the save | User asked to resend with the same ID |
+| Database error after the save | Saved wire returned; delivered later |
+| Late reply from a superseded attempt | Ignored |
 | Worker dies mid-delivery | Picked up after 60 s |
 | Concurrent wires, one customer | Serialised in one ledger transaction |
 | `400`, `401`, `502` from App 2 | `FAILED`, not retried |

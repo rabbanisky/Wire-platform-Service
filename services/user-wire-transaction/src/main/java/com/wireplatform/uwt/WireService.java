@@ -1,8 +1,10 @@
 package com.wireplatform.uwt;
 
+import com.mongodb.MongoException;
 import com.wireplatform.uwt.WireModels.CreateWire;
 import com.wireplatform.uwt.WireModels.InvalidWireException;
 import com.wireplatform.uwt.WireModels.Location;
+import com.wireplatform.uwt.WireModels.TransactionIdConflictException;
 import com.wireplatform.uwt.WireModels.Wire;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.RoundingMode;
@@ -65,21 +67,57 @@ public class WireService {
         Wire w = validate(in, submittedBy);
         Optional<Wire> inserted = store.insertReceived(w);
         if (inserted.isEmpty()) {
-            return new Created(store.get(w.transactionId()).orElseThrow(), true);
+            return replay(w);
         }
         log.info("wire_received transaction_id={} customer_id={} amount={} submitted_by={}",
                 w.transactionId(), w.customerId(), w.transAmount(), submittedBy);
-        return new Created(deliver(w.transactionId()), false);
+        try {
+            return new Created(deliver(w.transactionId()), false);
+        } catch (MongoException e) {
+            // the wire is saved: say so, and leave it to the outbox, which picks up wires left mid-flight
+            log.error("wire_delivery_deferred transaction_id={} error={}", w.transactionId(), e.toString());
+            return new Created(w, false);
+        }
     }
 
-    /** One delivery attempt. Used by create() and by the outbox. */
-    public Wire deliver(String id) {
-        Instant now = clock.instant();
-        Optional<Wire> claimed = store.claimForSubmit(id, now);
-        if (claimed.isEmpty()) {
-            return store.get(id).orElseThrow(); // already terminal
+    /** An id that already exists returns the stored wire, but only if the request describes the same wire. */
+    private Created replay(Wire request) {
+        Wire stored = store.get(request.transactionId()).orElseThrow();
+        boolean same = stored.customerId().equals(request.customerId())
+                && stored.transAmount().compareTo(request.transAmount()) == 0
+                && stored.currency().equals(request.currency())
+                && stored.location().equals(request.location())
+                && sameTime(stored.timestamp(), request.timestamp());
+        if (!same) {
+            log.warn("wire_id_conflict transaction_id={} submitted_by={}", request.transactionId(), request.submittedBy());
+            throw new TransactionIdConflictException("Transaction ID " + request.transactionId()
+                    + " is already used by a different wire. Use a new ID to send this one.");
         }
-        Wire w = claimed.get();
+        return new Created(stored, true);
+    }
+
+    /** Equal when written with the same local time and offset; "Z" and "+00:00" are the same. */
+    private static boolean sameTime(String a, String b) {
+        try {
+            return OffsetDateTime.parse(a).equals(OffsetDateTime.parse(b));
+        } catch (DateTimeParseException e) {
+            return a.equals(b);
+        }
+    }
+
+    /** First delivery of a just-saved wire. */
+    public Wire deliver(String id) {
+        return store.claimForSubmit(id, clock.instant()).map(this::attempt)
+                .orElseGet(() -> store.get(id).orElseThrow()); // already taken by another attempt
+    }
+
+    /** Redelivery by the outbox. Empty if the wire is no longer due. */
+    public Optional<Wire> redeliver(String id, Instant staleBefore) {
+        return store.claimDue(id, clock.instant(), staleBefore).map(this::attempt);
+    }
+
+    private Wire attempt(Wire w) {
+        String id = w.transactionId();
         VerificationClient.Response r;
         try {
             r = verification.submit(payload(w));
@@ -92,35 +130,51 @@ public class WireService {
         Map<String, Object> ver = (Map<String, Object>) body.get("verification");
         @SuppressWarnings("unchecked")
         Map<String, Object> clr = (Map<String, Object>) body.get("clearance");
+
         if (r.statusCode() == 200 && outcome instanceof String s && OUTCOMES.contains(s)) {
-            Wire done = store.finish(id, s, ver, clr, null, clock.instant());
-            registry.counter("wire.user.submissions", "outcome", s).increment();
-            log.info("wire_completed transaction_id={} status={} attempts={}", id, s, done.attempts());
-            return done;
+            Optional<Wire> done = store.complete(id, s, ver, clr, clock.instant());
+            done.ifPresent(d -> {
+                registry.counter("wire.user.submissions", "outcome", s).increment();
+                log.info("wire_completed transaction_id={} status={} attempts={}", id, s, d.attempts());
+            });
+            return done.orElseGet(() -> superseded(w));
         }
         if (r.statusCode() == 503 || r.statusCode() >= 500 && r.statusCode() != 502) {
             // CLEARANCE_UNAVAILABLE or data_unavailable: transient, retry later with the same id
             return retryOrFail(w, "App 2 returned " + r.statusCode() + " " + body.getOrDefault("outcome", body.getOrDefault("error", "")));
         }
         // 400 / 401 / 502 (clearance refused the call): not fixed by retrying -> FAILED for an operator
-        String err = "App 2 returned " + r.statusCode() + " " + body.getOrDefault("message", body.getOrDefault("outcome", ""));
-        registry.counter("wire.user.submissions", "outcome", WireModels.FAILED).increment();
-        log.error("wire_failed transaction_id={} error={}", id, err);
-        return store.finish(id, WireModels.FAILED, ver, clr, err, clock.instant());
+        return failed(w, ver, clr, "App 2 returned " + r.statusCode() + " " + body.getOrDefault("message", body.getOrDefault("outcome", "")));
     }
 
     private Wire retryOrFail(Wire w, String error) {
-        Instant now = clock.instant();
         if (w.attempts() >= props.outbox().maxAttempts()) {
+            return failed(w, null, null, error);
+        }
+        Instant now = clock.instant();
+        Instant next = now.plus(props.outbox().baseBackoff().multipliedBy(1L << Math.min(w.attempts() - 1, 10)));
+        Optional<Wire> queued = store.scheduleRetry(w, next, error, now);
+        queued.ifPresent(q -> {
+            registry.counter("wire.user.submissions", "outcome", WireModels.PENDING_RETRY).increment();
+            log.warn("wire_pending_retry transaction_id={} attempts={} next_attempt_at={} error={}",
+                    w.transactionId(), w.attempts(), next, error);
+        });
+        return queued.orElseGet(() -> superseded(w));
+    }
+
+    private Wire failed(Wire w, Map<String, Object> verification, Map<String, Object> clearance, String error) {
+        Optional<Wire> done = store.fail(w, verification, clearance, error, clock.instant());
+        done.ifPresent(d -> {
             registry.counter("wire.user.submissions", "outcome", WireModels.FAILED).increment();
             log.error("wire_failed transaction_id={} attempts={} error={}", w.transactionId(), w.attempts(), error);
-            return store.finish(w.transactionId(), WireModels.FAILED, null, null, error, now);
-        }
-        Instant next = now.plus(props.outbox().baseBackoff().multipliedBy(1L << Math.min(w.attempts() - 1, 10)));
-        registry.counter("wire.user.submissions", "outcome", WireModels.PENDING_RETRY).increment();
-        log.warn("wire_pending_retry transaction_id={} attempts={} next_attempt_at={} error={}",
-                w.transactionId(), w.attempts(), next, error);
-        return store.scheduleRetry(w.transactionId(), next, error, now);
+        });
+        return done.orElseGet(() -> superseded(w));
+    }
+
+    /** A later attempt owns the wire or has already recorded its outcome: keep that and return it. */
+    private Wire superseded(Wire w) {
+        log.info("wire_result_ignored transaction_id={} attempt={}", w.transactionId(), w.attempts());
+        return store.get(w.transactionId()).orElseThrow();
     }
 
     private static Map<String, Object> payload(Wire w) {

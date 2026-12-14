@@ -3,6 +3,7 @@ package com.wireplatform.uwt;
 import com.mongodb.MongoException;
 import com.wireplatform.uwt.WireModels.CreateWire;
 import com.wireplatform.uwt.WireModels.InvalidWireException;
+import com.wireplatform.uwt.WireModels.TransactionIdConflictException;
 import com.wireplatform.uwt.WireModels.Wire;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,12 @@ public class WireController {
         return ResponseEntity.badRequest().body(Map.of("error", "validation_error", "message", e.getMessage()));
     }
 
+    @ExceptionHandler(TransactionIdConflictException.class)
+    ResponseEntity<Map<String, String>> conflict(TransactionIdConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", "transaction_id_conflict", "message", e.getMessage()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<Map<String, String>> unreadable(HttpMessageNotReadableException e) {
         return ResponseEntity.badRequest().body(Map.of("error", "validation_error",
@@ -89,11 +96,11 @@ public class WireController {
                 .body(Map.of("error", "verification_unavailable", "message", "The verification service is unreachable"));
     }
 
-    /** MongoDB down: nothing was saved, so the user is told to try again (never a half-saved wire). */
+    /** MongoDB error before the save was confirmed. A resend with the same transaction id is always safe. */
     @ExceptionHandler(MongoException.class)
     ResponseEntity<Map<String, String>> dbDown(MongoException e) {
         log.error("wire_store_unavailable error={}", e.toString());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(Map.of("error", "temporarily_unavailable", "message", "Wires cannot be saved right now. Please try again shortly."));
+                .body(Map.of("error", "temporarily_unavailable", "message", "The wire could not be confirmed. Please try again shortly with the same transaction ID."));
     }
 }
