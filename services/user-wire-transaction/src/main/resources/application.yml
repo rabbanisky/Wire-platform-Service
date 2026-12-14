@@ -44,7 +44,7 @@ wire:
     uri: ${MONGO_URI:mongodb://127.0.0.1:27027/?replicaSet=rs0}
     database: ${MONGO_DB:user-wire-transaction}
   uwt:
-    shared-secret: ${SHARED_SECRET:local-dev-secret}
+    shared-secret: ${SHARED_SECRET:}
     verification:
       url: ${VERIFICATION_URL:http://localhost:8082}
       timeout: ${VERIFICATION_TIMEOUT:3s}

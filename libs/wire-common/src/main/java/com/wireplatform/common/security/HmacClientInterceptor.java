@@ -21,7 +21,9 @@ public class HmacClientInterceptor implements ClientHttpRequestInterceptor {
     @Override
     public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
             throws IOException {
-        HmacSigner.headers(secret, body, clock.instant().getEpochSecond())
+        String query = request.getURI().getRawQuery();
+        String path = request.getURI().getRawPath() + (query == null ? "" : "?" + query);
+        HmacSigner.headers(secret, request.getMethod().name(), path, body, clock.instant().getEpochSecond())
                 .forEach((k, v) -> request.getHeaders().set(k, v));
         return execution.execute(request, body);
     }

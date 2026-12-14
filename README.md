@@ -21,7 +21,7 @@
 | `ledger-analytics-publisher` | 8084 | Ledger → Pub/Sub → BigQuery | Checkpoint, leader lease |
 
 - Each service owns its data.
-- Service calls are HMAC-SHA256 signed; unsigned, altered or older than 5 minutes → refused.
+- Service calls are HMAC-SHA256 signed over method, path and body; unsigned, altered or older than 5 minutes → refused.
 
 ## Wire flow
 

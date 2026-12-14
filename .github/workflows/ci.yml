@@ -78,3 +78,5 @@ jobs:
         run: for f in scripts/*.sh deploy/scripts/*.sh; do bash -n "$f"; done
       - name: Release monitor tests
         run: bash deploy/scripts/monitor_test.sh
+      - name: MongoDB rollout tests
+        run: bash deploy/scripts/mongo_up_test.sh

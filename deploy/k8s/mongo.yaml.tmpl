@@ -14,6 +14,10 @@ spec:
       labels: { app: mongo, site: "${SITE}", member: ${MEMBER} }
     spec:
 ${HOST_ALIASES}
+      # prefer separate nodes and zones; soft, so a member is never left Pending on a small cluster
+      topologySpreadConstraints:
+        - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { app: mongo, site: "${SITE}" } } }
+        - { maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { app: mongo, site: "${SITE}" } } }
       terminationGracePeriodSeconds: 60
       securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
       initContainers:
@@ -50,6 +54,14 @@ ${HOST_ALIASES}
         accessModes: [ReadWriteOnce]
         storageClassName: standard-rwo
         resources: { requests: { storage: 10Gi } }   # 10Gi is the minimum for these disk types
+---
+# node upgrades and drains may take only one member of this cluster at a time
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: mongo-${SITE}, namespace: wire }
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app: mongo, site: "${SITE}" } }
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

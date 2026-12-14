@@ -12,14 +12,16 @@ import javax.crypto.spec.SecretKeySpec;
 /**
  * HMAC-SHA256 request signing for service-to-service calls (port of common/security.py).
  *
- * <p>signature = hex(HMAC-SHA256(secret, timestamp + "." + body)), sent as {@code X-Timestamp} and
- * {@code X-Signature}. The receiver rejects unsigned, tampered or replayed requests (clock skew larger
- * than the tolerance window).
+ * <p>{@code X-Signature-V2} = hex(HMAC-SHA256(secret, "v2\n" + method + "\n" + path?query + "\n" + timestamp + "."
+ * + body)), so a signature is good for one method and path only. {@code X-Signature} is the older form,
+ * timestamp.body, still sent so that a copy not yet upgraded accepts the call. The receiver rejects unsigned,
+ * tampered or stale requests (clock skew larger than the tolerance window).
  */
 public final class HmacSigner {
 
     public static final String HEADER_TIMESTAMP = "X-Timestamp";
     public static final String HEADER_SIGNATURE = "X-Signature";
+    public static final String HEADER_SIGNATURE_V2 = "X-Signature-V2";
     public static final long TOLERANCE_SECONDS = 300;
 
     private HmacSigner() {
@@ -40,9 +42,24 @@ public final class HmacSigner {
         }
     }
 
+    /** The request line a v2 signature is bound to, placed in front of the signed timestamp. */
+    private static String bound(String method, String pathAndQuery, String timestamp) {
+        return "v2\n" + method + "\n" + pathAndQuery + "\n" + timestamp;
+    }
+
+    public static boolean verifyV2(String secret, String signature, String timestamp, String method,
+                                   String pathAndQuery, byte[] body, long nowEpochSeconds, long toleranceSeconds) {
+        return fresh(timestamp, nowEpochSeconds, toleranceSeconds)
+                && matches(sign(secret, bound(method, pathAndQuery, timestamp), body), signature);
+    }
+
     public static boolean verify(String secret, String signature, String timestamp, byte[] body,
                                  long nowEpochSeconds, long toleranceSeconds) {
-        if (signature == null || signature.isBlank() || timestamp == null || timestamp.isBlank()) {
+        return fresh(timestamp, nowEpochSeconds, toleranceSeconds) && matches(sign(secret, timestamp, body), signature);
+    }
+
+    private static boolean fresh(String timestamp, long nowEpochSeconds, long toleranceSeconds) {
+        if (timestamp == null || timestamp.isBlank()) {
             return false;
         }
         double ts;
@@ -51,13 +68,23 @@ public final class HmacSigner {
         } catch (NumberFormatException e) {
             return false;
         }
-        if (Double.isNaN(ts) || Math.abs(nowEpochSeconds - ts) > toleranceSeconds) {
-            return false;
-        }
-        byte[] expected = sign(secret, timestamp, body).getBytes(StandardCharsets.UTF_8);
-        return MessageDigest.isEqual(expected, signature.trim().getBytes(StandardCharsets.UTF_8));
+        return !Double.isNaN(ts) && Math.abs(nowEpochSeconds - ts) <= toleranceSeconds;
     }
 
+    private static boolean matches(String expected, String signature) {
+        return signature != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                signature.trim().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Both signature forms for an outgoing request. */
+    public static Map<String, String> headers(String secret, String method, String pathAndQuery, byte[] body,
+                                              long nowEpochSeconds) {
+        String ts = Long.toString(nowEpochSeconds);
+        return Map.of(HEADER_TIMESTAMP, ts, HEADER_SIGNATURE, sign(secret, ts, body),
+                HEADER_SIGNATURE_V2, sign(secret, bound(method, pathAndQuery, ts), body));
+    }
+
+    /** Older form only: not bound to a method or path. */
     public static Map<String, String> headers(String secret, byte[] body, long nowEpochSeconds) {
         String ts = Long.toString(nowEpochSeconds);
         return Map.of(HEADER_TIMESTAMP, ts, HEADER_SIGNATURE, sign(secret, ts, body));

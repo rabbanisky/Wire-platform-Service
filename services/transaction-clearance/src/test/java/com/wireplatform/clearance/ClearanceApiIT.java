@@ -137,4 +137,16 @@ class ClearanceApiIT {
         pool.shutdown();
         assertThat(settled).isEqualTo(10);
     }
+
+    /** Unsigned requests with disguised paths must not reach the ledger. */
+    @Test
+    void disguisedPathsDoNotSkipTheSignatureCheck() throws Exception {
+        for (String path : List.of("//api/v1/ledger", "/api;x/v1/ledger", "/%61pi/v1/ledger", "/./api/v1/ledger",
+                "/x/../api/v1/ledger")) {
+            HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET()
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(r.statusCode()).as(path + " -> " + r.body()).isNotEqualTo(200);
+        }
+    }
+
 }

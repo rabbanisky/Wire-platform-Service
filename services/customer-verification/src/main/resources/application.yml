@@ -51,7 +51,7 @@ wire:
     uri: ${MONGO_URI:mongodb://127.0.0.1:27027/?replicaSet=rs0}
     database: ${MONGO_DB:wire-verification}
   verification:
-    shared-secret: ${SHARED_SECRET:local-dev-secret}
+    shared-secret: ${SHARED_SECRET:}
     hard-limit: ${HARD_LIMIT:50000}
     review-score: ${REVIEW_SCORE:30}
     decline-score: ${DECLINE_SCORE:70}
