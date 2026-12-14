@@ -30,6 +30,9 @@ public class VerificationClient {
     private final RestClient plain;
 
     public VerificationClient(RestClient.Builder builder, UwtProperties props, Clock clock) {
+        if (props.sharedSecret() == null || props.sharedSecret().isBlank()) {
+            throw new IllegalStateException("wire.uwt.shared-secret (SHARED_SECRET) must be set");
+        }
         SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
         rf.setConnectTimeout(props.verification().timeout());
         rf.setReadTimeout(props.verification().timeout().multipliedBy(4)); // covers clearance's own retries

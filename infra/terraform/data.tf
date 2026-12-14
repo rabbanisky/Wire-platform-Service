@@ -61,6 +61,24 @@ resource "google_pubsub_topic_iam_member" "dlq_publisher" {
   member = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
 }
 
+# Dead-lettering also needs the Pub/Sub agent to acknowledge on the source subscription.
+resource "google_pubsub_subscription_iam_member" "dlq_subscriber" {
+  subscription = google_pubsub_subscription.to_bigquery.name
+  role         = "roles/pubsub.subscriber"
+  member       = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}
+
+# A topic with no subscription discards its messages: keep dead letters for a week so they can be replayed.
+resource "google_pubsub_subscription" "dead_letter" {
+  name                       = "wire-ledger-events-dlq-hold"
+  topic                      = google_pubsub_topic.dead_letter.id
+  message_retention_duration = "604800s"
+
+  expiration_policy {
+    ttl = "" # never expire
+  }
+}
+
 resource "google_pubsub_subscription" "to_bigquery" {
   name  = "wire-ledger-to-bigquery"
   topic = google_pubsub_topic.ledger.id

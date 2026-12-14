@@ -11,6 +11,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
@@ -30,8 +31,15 @@ public class HmacAuthFilter extends OncePerRequestFilter {
     private final String secret;
     private final List<String> protectedPrefixes;
     private final Clock clock;
+    private final boolean acceptLegacy;
 
     public HmacAuthFilter(String secret, List<String> protectedPrefixes, Clock clock) {
+        this(secret, protectedPrefixes, clock, true);
+    }
+
+    /** @param acceptLegacy also accept the older signature, which is not bound to a method or path */
+    public HmacAuthFilter(String secret, List<String> protectedPrefixes, Clock clock, boolean acceptLegacy) {
+        this.acceptLegacy = acceptLegacy;
         this.secret = secret;
         this.protectedPrefixes = List.copyOf(protectedPrefixes);
         this.clock = clock;
@@ -39,17 +47,17 @@ public class HmacAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        return protectedPrefixes.stream().noneMatch(path::startsWith);
+        // protected if any reading of the path is: the router ignores ";..." segments and decodes, so must this
+        String routed = normalise(request.getRequestURI());
+        String servlet = request.getServletPath();
+        return protectedPrefixes.stream().noneMatch(p -> routed.startsWith(p) || servlet.startsWith(p));
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         byte[] body = request.getInputStream().readAllBytes();
-        boolean ok = HmacSigner.verify(secret, request.getHeader(HmacSigner.HEADER_SIGNATURE),
-                request.getHeader(HmacSigner.HEADER_TIMESTAMP), body, clock.instant().getEpochSecond(),
-                HmacSigner.TOLERANCE_SECONDS);
+        boolean ok = signed(request, body);
         if (!ok) {
             log.warn("auth_rejected path={} remote={}", request.getRequestURI(), request.getRemoteAddr());
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -59,6 +67,30 @@ public class HmacAuthFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(new CachedBodyRequest(request, body), response);
+    }
+
+    private boolean signed(HttpServletRequest request, byte[] body) {
+        String timestamp = request.getHeader(HmacSigner.HEADER_TIMESTAMP);
+        long now = clock.instant().getEpochSecond();
+        String v2 = request.getHeader(HmacSigner.HEADER_SIGNATURE_V2);
+        if (v2 != null) {
+            String query = request.getQueryString();
+            String path = request.getRequestURI() + (query == null ? "" : "?" + query);
+            return HmacSigner.verifyV2(secret, v2, timestamp, request.getMethod(), path, body, now,
+                    HmacSigner.TOLERANCE_SECONDS);
+        }
+        return acceptLegacy && HmacSigner.verify(secret, request.getHeader(HmacSigner.HEADER_SIGNATURE), timestamp,
+                body, now, HmacSigner.TOLERANCE_SECONDS);
+    }
+
+    private static String normalise(String uri) {
+        String path = uri.replaceAll(";[^/]*", "");
+        try {
+            path = URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            // malformed escape: keep it as written, the container rejects the request
+        }
+        return path.replaceAll("/{2,}", "/");
     }
 
     static final class CachedBodyRequest extends HttpServletRequestWrapper {
