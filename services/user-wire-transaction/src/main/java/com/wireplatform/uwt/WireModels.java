@@ -37,6 +37,13 @@ public final class WireModels {
                        Map<String, Object> verification, Map<String, Object> clearance, String region) {
     }
 
+    /** The transaction id belongs to a wire with different content. */
+    public static class TransactionIdConflictException extends RuntimeException {
+        public TransactionIdConflictException(String message) {
+            super(message);
+        }
+    }
+
     public static class InvalidWireException extends RuntimeException {
         public InvalidWireException(String message) {
             super(message);

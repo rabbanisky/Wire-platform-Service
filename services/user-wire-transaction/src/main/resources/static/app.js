@@ -3,6 +3,7 @@
   const $ = (id) => document.getElementById(id);
   let customers = [];
   let scenarios = [];
+  let unconfirmed = null; // { body, id } of a send that got no success answer, so that a resend reuses its ID
 
   const money = (n, cur) => {
     try { return Number(n).toLocaleString("en-CA", { style: "currency", currency: cur || "CAD" }); }
@@ -43,6 +44,12 @@
     if (w.verification) return `${w.verification.decision} · risk ${w.verification.risk_score}`;
     if (w.last_error) return w.last_error;
     return "";
+  }
+
+  function newTransactionId() {
+    const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+    const random = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0"));
+    return `UWT-${stamp}-${random.join("").toUpperCase()}`;
   }
 
   // ---------- result card
@@ -151,7 +158,15 @@
       location: { city: $("city").value.trim(), country: $("country").value.trim().toUpperCase() },
       timestamp: `${$("when").value}:00${offset}`,
     };
-    if ($("txid").value.trim()) payload.transaction_id = $("txid").value.trim();
+    const typed = $("txid").value.trim();
+    if (typed) {
+      payload.transaction_id = typed;
+    } else {
+      // the same details resent after an error keep the same ID, so the wire cannot be created twice
+      const details = JSON.stringify(payload);
+      if (!unconfirmed || unconfirmed.body !== details) unconfirmed = { body: details, id: newTransactionId() };
+      payload.transaction_id = unconfirmed.id;
+    }
     $("send").disabled = true;
     $("send").textContent = "Sending…";
     try {
@@ -163,6 +178,7 @@
       }
       showResult(r.body, r.status === 200 ? "This transaction ID was already sent; showing its current state." : null);
       $("txid").value = "";
+      unconfirmed = null;
       refreshList();
     } catch (_) {
       err.textContent = "Network error: the wire may not have been saved. Check the list before resending.";

@@ -8,6 +8,7 @@ import static com.mongodb.client.model.Filters.lte;
 import static com.mongodb.client.model.Filters.or;
 
 import com.mongodb.ErrorCategory;
+import com.mongodb.MongoException;
 import com.mongodb.MongoWriteException;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
@@ -81,18 +82,64 @@ public class WireStore {
         return out;
     }
 
-    /** Claims a wire for a delivery attempt: status SUBMITTED, attempts + 1. Empty if it is already terminal. */
+    /** Claims a just-saved wire for its first delivery: status SUBMITTED, attempts + 1. Empty if already taken. */
     public Optional<Wire> claimForSubmit(String id, Instant now) {
-        Document d = wires.findOneAndUpdate(
-                and(eq("_id", id), in("status", WireModels.RECEIVED, WireModels.SUBMITTED, WireModels.PENDING_RETRY)),
-                Updates.combine(Updates.set("status", WireModels.SUBMITTED), Updates.inc("attempts", 1),
-                        Updates.set("updated_at", Date.from(now))),
-                new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
-        return Optional.ofNullable(d).map(WireStore::fromDoc);
+        return claim(and(eq("_id", id), eq("status", WireModels.RECEIVED)), now);
     }
 
-    public Wire finish(String id, String status, Map<String, Object> verification, Map<String, Object> clearance,
-                       String lastError, Instant now) {
+    /** Claims a wire for redelivery only if it is still due, so two retriers cannot both send it. */
+    public Optional<Wire> claimDue(String id, Instant now, Instant staleBefore) {
+        return claim(and(eq("_id", id), dueFilter(now, staleBefore)), now);
+    }
+
+    private Optional<Wire> claim(Bson filter, Instant now) {
+        return update(filter, Updates.combine(Updates.set("status", WireModels.SUBMITTED), Updates.inc("attempts", 1),
+                Updates.set("updated_at", Date.from(now))));
+    }
+
+    /**
+     * Records an outcome App 2 decided. It is applied unless an outcome is already recorded; it also replaces FAILED,
+     * because App 2's answer is the truth about the wire. Empty if nothing changed.
+     */
+    public Optional<Wire> complete(String id, String status, Map<String, Object> verification,
+                                   Map<String, Object> clearance, Instant now) {
+        return update(and(eq("_id", id), in("status", WireModels.RECEIVED, WireModels.SUBMITTED, WireModels.PENDING_RETRY,
+                WireModels.FAILED)), finished(status, verification, clearance, null, now));
+    }
+
+    /** Marks the claimed attempt as FAILED. Empty if a later attempt has taken over the wire. */
+    public Optional<Wire> fail(Wire claimed, Map<String, Object> verification, Map<String, Object> clearance,
+                               String lastError, Instant now) {
+        return update(ownedBy(claimed), finished(WireModels.FAILED, verification, clearance, lastError, now));
+    }
+
+    /** Queues the claimed attempt for another try. Empty if a later attempt has taken over the wire. */
+    public Optional<Wire> scheduleRetry(Wire claimed, Instant nextAttempt, String lastError, Instant now) {
+        return update(ownedBy(claimed), Updates.combine(Updates.set("status", WireModels.PENDING_RETRY),
+                Updates.set("next_attempt_at", Date.from(nextAttempt)), Updates.set("last_error", lastError),
+                Updates.set("updated_at", Date.from(now))));
+    }
+
+    /** Wires due for (re)delivery: PENDING_RETRY whose time has come, or stuck RECEIVED/SUBMITTED. */
+    public List<String> due(Instant now, Instant staleBefore, int limit) {
+        List<String> ids = new ArrayList<>();
+        wires.find(dueFilter(now, staleBefore))
+                .sort(Sorts.ascending("updated_at")).limit(limit).forEach(d -> ids.add(d.getString("_id")));
+        return ids;
+    }
+
+    private static Bson dueFilter(Instant now, Instant staleBefore) {
+        return or(and(eq("status", WireModels.PENDING_RETRY), lte("next_attempt_at", Date.from(now))),
+                and(in("status", WireModels.RECEIVED, WireModels.SUBMITTED), lt("updated_at", Date.from(staleBefore))));
+    }
+
+    private static Bson ownedBy(Wire claimed) {
+        return and(eq("_id", claimed.transactionId()), eq("status", WireModels.SUBMITTED),
+                eq("attempts", claimed.attempts()));
+    }
+
+    private static Bson finished(String status, Map<String, Object> verification, Map<String, Object> clearance,
+                                 String lastError, Instant now) {
         List<Bson> sets = new ArrayList<>(List.of(Updates.set("status", status), Updates.set("updated_at", Date.from(now)),
                 Updates.unset("next_attempt_at"), Updates.set("last_error", lastError)));
         if (verification != null) {
@@ -101,26 +148,12 @@ public class WireStore {
         if (clearance != null) {
             sets.add(Updates.set("clearance", new Document(clearance)));
         }
-        Document d = wires.findOneAndUpdate(eq("_id", id), Updates.combine(sets),
-                new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
-        return fromDoc(d);
+        return Updates.combine(sets);
     }
 
-    public Wire scheduleRetry(String id, Instant nextAttempt, String lastError, Instant now) {
-        Document d = wires.findOneAndUpdate(eq("_id", id), Updates.combine(Updates.set("status", WireModels.PENDING_RETRY),
-                        Updates.set("next_attempt_at", Date.from(nextAttempt)), Updates.set("last_error", lastError),
-                        Updates.set("updated_at", Date.from(now))),
-                new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
-        return fromDoc(d);
-    }
-
-    /** Wires due for (re)delivery: PENDING_RETRY whose time has come, or stuck RECEIVED/SUBMITTED. */
-    public List<String> due(Instant now, Instant staleBefore, int limit) {
-        List<String> ids = new ArrayList<>();
-        wires.find(or(and(eq("status", WireModels.PENDING_RETRY), lte("next_attempt_at", Date.from(now))),
-                        and(in("status", WireModels.RECEIVED, WireModels.SUBMITTED), lt("updated_at", Date.from(staleBefore)))))
-                .sort(Sorts.ascending("updated_at")).limit(limit).forEach(d -> ids.add(d.getString("_id")));
-        return ids;
+    private Optional<Wire> update(Bson filter, Bson change) {
+        return Optional.ofNullable(wires.findOneAndUpdate(filter, change,
+                new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER))).map(WireStore::fromDoc);
     }
 
     public long countByStatus(String status) {
@@ -134,8 +167,9 @@ public class WireStore {
                     Updates.combine(Updates.set("owner", owner), Updates.set("locked_until", Date.from(until))),
                     new FindOneAndUpdateOptions().upsert(true).returnDocument(ReturnDocument.AFTER));
             return d != null && owner.equals(d.getString("owner"));
-        } catch (MongoWriteException e) {
-            if (e.getError().getCategory() == ErrorCategory.DUPLICATE_KEY) {
+        } catch (MongoException e) {
+            // findAndModify reports the clash as a command error, not as a MongoWriteException
+            if (ErrorCategory.fromErrorCode(e.getCode()) == ErrorCategory.DUPLICATE_KEY) {
                 return false; // someone else holds an unexpired lock
             }
             throw e;
