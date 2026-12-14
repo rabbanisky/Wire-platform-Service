@@ -212,7 +212,7 @@ flowchart LR
 ```
 
 - Test a colour before it takes traffic: header `x-wire-track: blue|green`.
-- The approval gate is not enforced on the current GitHub plan.
+- The `production` environment requires a reviewer and runs only from `main`.
 - Current quota may leave staged pods `Pending`; the release then stops before any traffic moves.
 - Setup and operations: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 

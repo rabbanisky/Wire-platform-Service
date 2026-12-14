@@ -37,7 +37,7 @@ an IP allowlist and without self-hosted runners.
    `wireplatformservice-com` is expected in the same project; if it lives elsewhere set `dns_project`.
 3. `scripts/bootstrap-gcp.sh` creates the project (if asked), the state bucket `wireplatformservice-tfstate` and applies Terraform once.
    Cluster creation takes 10-15 minutes.
-4. Repository **variables** (Settings -> Secrets and variables -> Actions -> Variables). No secrets are needed: everything uses WIF.
+4. Repository **variables** (Settings -> Secrets and variables -> Actions -> Variables). Authentication uses WIF, so no keys are needed. Because this repository is public, store the billing account and alert email as **secrets**, not variables: `GCP_BILLING_ACCOUNT` and, optionally, `ALERT_EMAIL`.
 
    | Variable | Value |
    |---|---|
@@ -46,10 +46,10 @@ an IP allowlist and without self-hosted runners.
    | `DEPLOYER_SA` | `terraform output -raw deployer_sa` |
    | `TERRAFORM_SA` | `terraform output -raw terraform_sa` |
    | `TF_STATE_BUCKET` | `wireplatformservice-tfstate` |
-   | `GCP_BILLING_ACCOUNT` | same as tfvars (`GCP_ORG_ID` / `GCP_FOLDER_ID` only if you set them) |
+   | `GCP_ORG_ID` / `GCP_FOLDER_ID` | only if you set them in tfvars |
    | `APP_HOSTNAME` (optional) | defaults to `app.wireplatformservice.com` |
 5. Environments: create `production` (add yourself as required reviewer) and `infra`.
-   *Required reviewers on private repos need GitHub Team/Enterprise; on the free plan the approval gate cannot be enforced.*
+   Limit both environments to `main`. Required reviewers are free on public repositories; private ones need GitHub Team or Enterprise.
 6. Actions -> **Infra** -> Run workflow (apply = true, platform = true): MongoDB replica set and collectors.
 7. Grafana Cloud (optional): in your stack open *Connections -> OpenTelemetry -> Configure* and copy the OTLP endpoint, instance ID and create a token. Then
    ```
