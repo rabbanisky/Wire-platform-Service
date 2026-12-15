@@ -19,6 +19,7 @@ main -> CI -> Build (Jib) -> Scan (Trivy) -> Sign (cosign) -> Stage (idle colour
 | MongoDB 7.0 replica set: 3 members us-central1, 2 members us-east1, one internal LB per member | `deploy/scripts/mongo-up.sh` |
 | 4 services x {blue,green} x 2 clusters, HPA, PDB, NetworkPolicy | `deploy/scripts/deploy.sh` |
 | OTel collector -> Google Managed Prometheus (+ Grafana Cloud when credentials exist) | `deploy/scripts/observability.sh` |
+| Grafana Kubernetes monitoring, both clusters (only with Grafana Cloud credentials) | `deploy/scripts/observability.sh`, `deploy/k8s/grafana-k8s-monitoring.values.yaml` |
 
 Public entry point: **https://app.wireplatformservice.com** (Cloud DNS zone `wireplatformservice-com`; Terraform adds the A record to the
 Gateway IP and a Google-managed certificate through Certificate Manager with DNS authorization). Port 80 redirects to HTTPS. Only `/`,
@@ -51,7 +52,7 @@ an IP allowlist and without self-hosted runners.
 5. Environments: create `production` (add yourself as required reviewer) and `infra`.
    Limit both environments to `main`. Required reviewers are free on public repositories; private ones need GitHub Team or Enterprise.
 6. Actions -> **Infra** -> Run workflow (apply = true, platform = true): MongoDB replica set and collectors.
-7. Grafana Cloud (optional): in your stack open *Connections -> OpenTelemetry -> Configure* and copy the OTLP endpoint, instance ID and create a token. Then
+7. Grafana Cloud (optional): in your stack open *Connections -> OpenTelemetry -> Configure* and copy the OTLP endpoint, instance ID and create a token that may write metrics and logs. Then
    ```
    printf '%s' 'https://otlp-gateway-<zone>.grafana.net/otlp' | gcloud secrets versions add grafana-cloud-otlp-endpoint --data-file=- --project wireplatformservice
    printf '%s' '<instance id>' | gcloud secrets versions add grafana-cloud-instance-id --data-file=- --project wireplatformservice

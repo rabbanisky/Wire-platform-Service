@@ -186,7 +186,7 @@ min by (service, cluster, component) (wire_health_up)
 ```
 
 - Downstream failures alert but do not remove pods from service.
-- Grafana Kubernetes view: `wire-east` only (no spare CPU on `wire-central`).
+- Grafana Kubernetes monitoring in both clusters: cluster metrics and the `wire` namespace's container logs.
 - Alerts: created by Terraform and sent by email ([alerting](docs/ALERTING-STRATEGY.md), [runbooks](docs/RUNBOOKS.md)).
 - Logs: one JSON object per line with severity, request id and event name ([log fields](docs/OBSERVABILITY-ARCHITECTURE.md)).
 - Six dashboards in [`deploy/grafana/`](deploy/grafana/), imported manually.
