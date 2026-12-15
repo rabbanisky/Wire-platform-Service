@@ -199,3 +199,22 @@ run "unmanaged_project_creates_nothing" {
     error_message = "with manage_project = false only the project ID is passed through"
   }
 }
+
+run "adopting_an_existing_project_enables_the_billing_api_first" {
+  command = apply
+  variables {
+    project_exists = true
+  }
+  assert {
+    condition     = length(google_project_service.cloudbilling) == 1 && google_project_service.cloudbilling[0].service == "cloudbilling.googleapis.com"
+    error_message = "adoption must enable the Cloud Billing API"
+  }
+}
+
+run "creating_a_project_does_not_enable_it_early" {
+  command = apply
+  assert {
+    condition     = length(google_project_service.cloudbilling) == 0
+    error_message = "the project does not exist yet, so the API cannot be enabled before it"
+  }
+}
