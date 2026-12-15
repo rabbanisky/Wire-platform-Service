@@ -123,4 +123,19 @@ if [ "$STATUS" != "1" ]; then
 else
   echo "replica set already initiated"
 fi
+# The backup job logs in as wirebackup, which may only read (role "backup"). Created or refreshed on the primary.
+BACKUP_PW="$(secret wire-mongo-backup)"
+PRIMARY=""
+for p in 0 1 2; do
+  [ "$(mongo_eval "mongo-central-$p" --eval 'db.hello().isWritablePrimary')" = true ] && { PRIMARY="mongo-central-$p"; break; }
+done
+if [ -n "$PRIMARY" ]; then
+  k central -n wire exec "$PRIMARY-0" -c mongo -- mongosh --quiet -u root -p "$ROOT_PW" --authenticationDatabase admin --eval "
+    const a=db.getSiblingDB('admin');
+    if (a.getUser('wirebackup')) a.updateUser('wirebackup',{pwd:'$BACKUP_PW',roles:[{role:'backup',db:'admin'}]});
+    else a.createUser({user:'wirebackup',pwd:'$BACKUP_PW',roles:[{role:'backup',db:'admin'}]});" >/dev/null
+  echo "backup user ready"
+else
+  echo "no primary found: the backup user was not created or refreshed"
+fi
 echo "members: $(mongo_hosts)"

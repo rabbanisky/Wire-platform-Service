@@ -113,6 +113,11 @@ resource "random_password" "mongo_app" {
   special = false
 }
 
+resource "random_password" "mongo_backup" {
+  length  = 32
+  special = false
+}
+
 resource "random_password" "mongo_keyfile" {
   length  = 756
   special = false
@@ -123,6 +128,7 @@ locals {
     "wire-shared-secret" = random_password.shared_secret.result
     "wire-mongo-root"    = random_password.mongo_root.result
     "wire-mongo-app"     = random_password.mongo_app.result
+    "wire-mongo-backup"  = random_password.mongo_backup.result
     "wire-mongo-keyfile" = random_password.mongo_keyfile.result
   }
 }

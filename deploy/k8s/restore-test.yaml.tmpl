@@ -1,0 +1,48 @@
+# Restore test: downloads one backup into a throwaway, unauthenticated MongoDB that listens only on loopback inside this
+# pod, restores it with mongorestore --oplogReplay, and compares document counts with the counts taken around the dump
+# (deploy/backup/verify.js). It never touches the real replica set and uses no persistent disk.
+# Variables: POD BUCKET BACKUP (e.g. mongo/rs0/20261215T060000Z) ALLOW_EMPTY
+apiVersion: v1
+kind: Pod
+metadata: { name: ${POD}, namespace: wire, labels: { app: mongo-restore-test } }
+spec:
+  restartPolicy: Never
+  serviceAccountName: mongo-restore-test
+  activeDeadlineSeconds: 2400
+  securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
+  initContainers:
+    - name: download
+      image: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
+      command: ["bash", "-ec"]
+      args:
+        - |
+          cd /work
+          gcloud storage cp "gs://${BUCKET}/${BACKUP}/*" /work/
+          sha256sum -c checksums.txt
+      env:
+        - { name: HOME, value: /work }
+        - { name: CLOUDSDK_CONFIG, value: /work/gcloud }
+      resources: { requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 3Gi }, limits: { memory: 512Mi } }
+      securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+      volumeMounts: [{ name: work, mountPath: /work }]
+  containers:
+    - name: restore
+      image: mongo:7.0
+      command: ["bash", "-ec"]
+      args:
+        - |
+          mkdir -p /work/db
+          mongod --dbpath /work/db --bind_ip 127.0.0.1 --port 27017 --wiredTigerCacheSizeGB 0.25 --fork --logpath /work/mongod.log >/dev/null
+          START=$(date +%s)
+          mongorestore --host 127.0.0.1 --gzip --archive=/work/dump.archive --oplogReplay
+          echo "restore_seconds=$(( $(date +%s) - START ))"
+          mongosh --quiet --file /scripts/verify-run.js
+      env:
+        - { name: ALLOW_EMPTY, value: "${ALLOW_EMPTY}" }
+      resources: { requests: { cpu: 500m, memory: 1Gi, ephemeral-storage: 3Gi }, limits: { memory: 1536Mi } }
+      securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+      volumeMounts: [{ name: work, mountPath: /work }, { name: scripts, mountPath: /scripts }]
+  volumes:
+    - { name: work, emptyDir: { sizeLimit: 6Gi } }
+    - name: scripts
+      configMap: { name: backup-scripts }

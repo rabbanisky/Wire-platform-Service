@@ -92,3 +92,7 @@ jobs:
         run: bash deploy/scripts/mongo_up_test.sh
       - name: Colour selection tests
         run: bash deploy/scripts/pick_color_test.sh
+      - name: Backup and restore-test script tests
+        run: bash deploy/scripts/backup_test.sh
+      - name: Restore verification logic tests
+        run: node deploy/backup/verify.test.js

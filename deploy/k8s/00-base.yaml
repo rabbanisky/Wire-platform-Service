@@ -17,6 +17,14 @@ apiVersion: v1
 kind: ServiceAccount
 metadata: { name: wire-app, namespace: wire }
 ---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: mongo-backup, namespace: wire }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: mongo-restore-test, namespace: wire }
+---
 # default deny; each service opens only what it needs (see service.yaml.tmpl)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

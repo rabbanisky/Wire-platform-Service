@@ -1,0 +1,67 @@
+# Scheduled logical backup of the whole replica set to Cloud Storage. Runs in wire-central and reads from a secondary.
+# Step 1 (init container, mongo image): count documents, mongodump --oplog (a consistent copy at one moment), count again.
+# Step 2 (container, cloud SDK image): upload everything, then a _SUCCESS marker last, so a half-written backup is never
+# picked as the latest. The pod's Kubernetes service account may add objects but not read or delete them (backup.tf).
+# Variables: HOST_ALIASES SCHEDULE BUCKET
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: mongo-backup, namespace: wire, labels: { app: mongo-backup } }
+spec:
+  schedule: "${SCHEDULE}"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3000
+      template:
+        metadata:
+          labels: { app: mongo-backup }
+        spec:
+          restartPolicy: Never
+          serviceAccountName: mongo-backup
+${HOST_ALIASES}
+          securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
+          initContainers:
+            - name: dump
+              image: mongo:7.0
+              command: ["bash", "-ec"]
+              args:
+                - |
+                  URI="mongodb://wirebackup:$MONGO_BACKUP_PASSWORD@${MONGO_HOSTS}/?replicaSet=rs0&authSource=admin&readPreference=secondary"
+                  mongosh "$URI" --quiet --file /scripts/counts.js >/work/before.json
+                  mongodump --uri="$URI" --oplog --gzip --archive=/work/dump.archive
+                  mongosh "$URI" --quiet --file /scripts/counts.js >/work/after.json
+                  ls -l /work
+              env:
+                - name: MONGO_BACKUP_PASSWORD
+                  valueFrom: { secretKeyRef: { name: mongo-backup-credentials, key: password } }
+              resources: { requests: { cpu: 250m, memory: 512Mi, ephemeral-storage: 2Gi }, limits: { memory: 1Gi } }
+              securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+              volumeMounts: [{ name: work, mountPath: /work }, { name: scripts, mountPath: /scripts }]
+          containers:
+            - name: upload
+              image: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
+              command: ["bash", "-ec"]
+              args:
+                - |
+                  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+                  DEST="gs://${BUCKET}/mongo/rs0/$STAMP"
+                  cd /work
+                  sha256sum dump.archive before.json after.json >checksums.txt
+                  gcloud storage cp dump.archive before.json after.json checksums.txt "$DEST/"
+                  echo "{\"stamp\":\"$STAMP\",\"bytes\":$(stat -c %s dump.archive)}" >_SUCCESS
+                  gcloud storage cp _SUCCESS "$DEST/_SUCCESS"
+                  echo "backup complete: $DEST"
+              env:
+                - { name: HOME, value: /work }
+                - { name: CLOUDSDK_CONFIG, value: /work/gcloud }
+              resources: { requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 1Gi }, limits: { memory: 512Mi } }
+              securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+              volumeMounts: [{ name: work, mountPath: /work }]
+          volumes:
+            - { name: work, emptyDir: { sizeLimit: 3Gi } }
+            - { name: scripts, configMap: { name: backup-scripts } }

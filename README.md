@@ -206,7 +206,7 @@ min by (service, cluster, component) (wire_health_up)
 |---|---|
 | Loss of central MongoDB | No writes until east is manually promoted (not rehearsed) |
 | Pod crash or node drain | Short gap; single replica |
-| Data loss | No backups configured |
+| Data loss | Scheduled backups and a restore test are written but not yet run live; up to 6 hours of writes can be lost ([docs/BACKUP-RESTORE.md](docs/BACKUP-RESTORE.md)) |
 
 ## Release
 
@@ -259,7 +259,7 @@ gcloud container clusters get-credentials wire-east    --region us-east1    --dn
 | 🟡 Low | No notifications | Recipients and timing |
 | 🟡 Low | 8 synthetic customers only | Onboarding process |
 
-**Platform:** no log export, tracing, profiling, Cloud Armor, IAP, database backups or in-VPC MongoDB TLS.
+**Platform:** no log export, tracing, profiling, Cloud Armor, IAP, point-in-time database recovery or in-VPC MongoDB TLS (scheduled backups: see docs/BACKUP-RESTORE.md).
 
 ## Code map
 

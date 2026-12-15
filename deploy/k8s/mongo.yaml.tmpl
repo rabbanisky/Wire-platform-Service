@@ -76,6 +76,7 @@ spec:
         - podSelector: { matchLabels: { app: transaction-clearance } }
         - podSelector: { matchLabels: { app: ledger-analytics-publisher } }
         - podSelector: { matchLabels: { app: mongo } }
+        - podSelector: { matchLabels: { app: mongo-backup } }
         - ipBlock: { cidr: 10.10.0.0/16 }
         - ipBlock: { cidr: 10.11.0.0/16 }
         - ipBlock: { cidr: 10.20.0.0/15 }
