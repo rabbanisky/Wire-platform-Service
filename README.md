@@ -122,7 +122,7 @@ Submit in order: `T-0006` to `T-0008` depend on each other.
 
 - One leader across both regions; takeover in ~30 s.
 - At-least-once delivery, ordered per customer; deduplicated by `clearance_ledger_dedup`.
-- Lag grows while publishing fails; alert rule at 60 s in `deploy/grafana/`, not loaded automatically.
+- Lag grows while publishing fails; alert at 60 s ([alerting](docs/ALERTING-STRATEGY.md)).
 - No usable stream position → the ledger is replayed from the last published entry.
 - Contains only `SETTLED` and `REJECTED` wires.
 
@@ -187,7 +187,8 @@ min by (service, cluster, component) (wire_health_up)
 
 - Downstream failures alert but do not remove pods from service.
 - Grafana Kubernetes view: `wire-east` only (no spare CPU on `wire-central`).
-- Dashboard and alert rules: [`deploy/grafana/`](deploy/grafana/), imported manually.
+- Alerts: created by Terraform and sent by email ([alerting](docs/ALERTING-STRATEGY.md), [runbooks](docs/RUNBOOKS.md)).
+- Dashboard: [`deploy/grafana/`](deploy/grafana/), imported manually.
 
 ## High availability and disaster recovery
 

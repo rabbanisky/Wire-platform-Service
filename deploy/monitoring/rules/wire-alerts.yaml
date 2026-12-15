@@ -1,0 +1,191 @@
+# Alert rules. One source of truth: Terraform turns each rule into a Cloud Monitoring PromQL alert policy
+# (infra/terraform/monitoring.tf); CI checks and tests this file with promtool. Durations are in seconds.
+groups:
+  - name: wire-availability
+    interval: 60s
+    rules:
+      - alert: WireTelemetryMissing
+        expr: |-
+          absent(up{job="wire-services",cluster="wire-central"}) or
+          absent(up{job="wire-services",cluster="wire-east"})
+        for: 300s
+        labels: { severity: critical }
+        annotations:
+          summary: "No metrics from a whole cluster"
+          description: "The collector of one cluster has sent nothing for 5 minutes."
+          impact: "Other alerts for that cluster cannot fire"
+          investigation: "Check the otel-collector pod and its logs"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wiretelemetrymissing"
+      - alert: WireServiceAbsent
+        expr: |-
+          absent(wire_health_up{component="mongo",service="user-wire-transaction",region="us-central1"}) or
+          absent(wire_health_up{component="mongo",service="customer-verification",region="us-central1"}) or
+          absent(wire_health_up{component="mongo",service="transaction-clearance",region="us-central1"}) or
+          absent(wire_health_up{component="mongo",service="ledger-analytics-publisher",region="us-central1"}) or
+          absent(wire_health_up{component="mongo",service="user-wire-transaction",region="us-east1"}) or
+          absent(wire_health_up{component="mongo",service="customer-verification",region="us-east1"}) or
+          absent(wire_health_up{component="mongo",service="transaction-clearance",region="us-east1"}) or
+          absent(wire_health_up{component="mongo",service="ledger-analytics-publisher",region="us-east1"})
+        for: 300s
+        labels: { severity: critical }
+        annotations:
+          summary: "A service reports no metrics in a region"
+          description: "No health series from one service in one region for 5 minutes."
+          impact: "The service may be down in that region"
+          investigation: "Check the deployment and pods of the named service"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wireserviceabsent"
+      - alert: WireTargetDown
+        expr: |-
+          up{job="wire-services"} == 0
+        for: 300s
+        labels: { severity: warning }
+        annotations:
+          summary: "A pod cannot be scraped"
+          description: "The collector reaches the pod address but the scrape fails."
+          impact: "Metrics for this pod are missing"
+          investigation: "Check pod status and readiness"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wiretargetdown"
+      - alert: WireComponentDown
+        expr: |-
+          min by (service, component, region) (wire_health_up) == 0
+        for: 120s
+        labels: { severity: critical }
+        annotations:
+          summary: "A health component is DOWN"
+          description: "A dependency check has failed for 2 minutes."
+          impact: "Wires may be delayed or refused"
+          investigation: "Read the component label, then the service logs"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirecomponentdown"
+  - name: wire-requests
+    interval: 60s
+    rules:
+      - alert: WireHigh5xx
+        expr: |-
+          (sum by (region) (rate(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[5m]))
+            / sum by (region) (rate(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[5m])) > 0.02)
+          and sum by (region) (increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[5m])) >= 10
+        for: 300s
+        labels: { severity: critical }
+        annotations:
+          summary: "Public API 5xx ratio above 2 percent"
+          description: "Measured on the public service only, with at least 10 requests in the window."
+          impact: "Users see errors"
+          investigation: "Compare with component health and recent releases"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirehigh5xx"
+      - alert: WireHighLatency
+        expr: |-
+          histogram_quantile(0.99, sum by (le, region) (rate(http_server_requests_seconds_bucket{service="user-wire-transaction",uri!~"/actuator.*"}[5m]))) > 1
+          and sum by (region) (increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[5m])) >= 10
+        for: 600s
+        labels: { severity: warning }
+        annotations:
+          summary: "Public API p99 latency above 1 second"
+          description: "Measured on the public service only, with at least 10 requests in the window."
+          impact: "Users wait; App 2 calls may time out"
+          investigation: "Check downstream health and database"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirehighlatency"
+  - name: wire-processing
+    interval: 60s
+    rules:
+      - alert: WireFailedWires
+        expr: |-
+          sum by (region) (increase(wire_user_submissions_total{outcome="FAILED"}[15m])) > 0
+        for: 0s
+        labels: { severity: critical }
+        annotations:
+          summary: "A wire ended as FAILED"
+          description: "At least one wire failed permanently in the last 15 minutes."
+          impact: "The wire will not be retried; an operator must act"
+          investigation: "Find wire_failed in the logs for the transaction id"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirefailedwires"
+      - alert: WireOutboxBacklog
+        expr: |-
+          max by (region) (wire_outbox_pending) > 0
+        for: 120s
+        labels: { severity: warning }
+        annotations:
+          summary: "Wires are waiting for redelivery"
+          description: "Retries have been pending for 2 minutes."
+          impact: "Wires become FAILED after about 150 seconds of retries"
+          investigation: "Check customer-verification and transaction-clearance now"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wireoutboxbacklog"
+      - alert: WireNoPublisherLeader
+        expr: |-
+          (sum(wire_publisher_is_leader) or vector(0)) < 1
+        for: 180s
+        labels: { severity: critical }
+        annotations:
+          summary: "No ledger publisher holds the lease"
+          description: "No publisher has been leader for 3 minutes."
+          impact: "BigQuery receives no events"
+          investigation: "Check the publisher pods and MongoDB"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirenopublisherleader"
+      - alert: WireLedgerStreamLag
+        expr: |-
+          max(wire_ledger_stream_lag_seconds) > 60
+        for: 180s
+        labels: { severity: warning }
+        annotations:
+          summary: "Analytics feed is more than 60 seconds behind"
+          description: "The oldest unpublished ledger entry is over 60 seconds old."
+          impact: "Analytics data is stale; settlement continues"
+          investigation: "Check publisher logs and Pub/Sub"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wireledgerstreamlag"
+      - alert: WirePublishErrors
+        expr: |-
+          sum(increase(wire_ledger_publish_errors_total[10m])) > 5
+        for: 300s
+        labels: { severity: warning }
+        annotations:
+          summary: "Ledger publishing keeps failing"
+          description: "More than 5 publish or stream errors in 10 minutes."
+          impact: "The analytics feed may fall behind"
+          investigation: "Check publisher logs for ledger_stream_error"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirepublisherrors"
+      - alert: WireDeadLetters
+        expr: |-
+          pubsub_googleapis_com:subscription_num_undelivered_messages{monitored_resource="pubsub_subscription",subscription_id="wire-ledger-events-dlq-hold"} > 0
+        for: 300s
+        labels: { severity: warning }
+        annotations:
+          summary: "Ledger events are in the dead-letter topic"
+          description: "BigQuery refused events repeatedly."
+          impact: "These events are not in BigQuery and are deleted after 7 days"
+          investigation: "Inspect the dead-letter subscription"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wiredeadletters"
+      - alert: WireBigQueryBacklog
+        expr: |-
+          pubsub_googleapis_com:subscription_oldest_unacked_message_age{monitored_resource="pubsub_subscription",subscription_id="wire-ledger-to-bigquery"} > 600
+        for: 300s
+        labels: { severity: warning }
+        annotations:
+          summary: "BigQuery subscription is over 10 minutes behind"
+          description: "The oldest unacknowledged message is older than 10 minutes."
+          impact: "Analytics data is stale"
+          investigation: "Check the subscription and the BigQuery table"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirebigquerybacklog"
+  - name: wire-containers
+    interval: 60s
+    rules:
+      - alert: WireContainerRestarts
+        expr: |-
+          sum by (location, pod_name, container_name) (increase(kubernetes_io:container_restart_count{monitored_resource="k8s_container",namespace_name="wire"}[15m])) > 2
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: "A container keeps restarting"
+          description: "More than 2 restarts in 15 minutes, including out-of-memory kills."
+          impact: "Reduced or no capacity for that service"
+          investigation: "kubectl describe pod and previous logs"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirecontainerrestarts"
+      - alert: WireMemoryNearLimit
+        expr: |-
+          max by (location, pod_name, container_name) (kubernetes_io:container_memory_limit_utilization{monitored_resource="k8s_container",namespace_name="wire",memory_type="non-evictable"}) > 0.9
+        for: 600s
+        labels: { severity: warning }
+        annotations:
+          summary: "Container memory above 90 percent of its limit"
+          description: "Non-evictable memory above 90 percent for 10 minutes."
+          impact: "The container may be killed"
+          investigation: "Check JVM memory metrics and recent load"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirememorynearlimit"

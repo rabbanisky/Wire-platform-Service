@@ -38,7 +38,7 @@ variable "github_repo" {
 }
 
 variable "alert_email" {
-  description = "Optional email for the Cloud Monitoring uptime alert"
+  description = "Recipient of all monitoring alerts (required: apply fails while empty)"
   type        = string
   default     = ""
 }

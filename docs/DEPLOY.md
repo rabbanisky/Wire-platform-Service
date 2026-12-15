@@ -37,7 +37,7 @@ an IP allowlist and without self-hosted runners.
    `wireplatformservice-com` is expected in the same project; if it lives elsewhere set `dns_project`.
 3. `scripts/bootstrap-gcp.sh` creates the project (if asked), the state bucket `wireplatformservice-tfstate` and applies Terraform once.
    Cluster creation takes 10-15 minutes.
-4. Repository **variables** (Settings -> Secrets and variables -> Actions -> Variables). Authentication uses WIF, so no keys are needed. Because this repository is public, store the billing account and alert email as **secrets**, not variables: `GCP_BILLING_ACCOUNT` and, optionally, `ALERT_EMAIL`.
+4. Repository **variables** (Settings -> Secrets and variables -> Actions -> Variables). Authentication uses WIF, so no keys are needed. Because this repository is public, store the billing account and alert email as **secrets**, not variables: `GCP_BILLING_ACCOUNT` and `ALERT_EMAIL` (required: alerts are sent there).
 
    | Variable | Value |
    |---|---|
@@ -57,7 +57,8 @@ an IP allowlist and without self-hosted runners.
    printf '%s' '<instance id>' | gcloud secrets versions add grafana-cloud-instance-id --data-file=- --project wireplatformservice
    printf '%s' '<token>'       | gcloud secrets versions add grafana-cloud-token       --data-file=- --project wireplatformservice
    ```
-   and re-run **Infra** (platform) so collectors pick them up. Import `deploy/grafana/wire-platform-dashboard.json` and `deploy/grafana/alert-rules.yaml`.
+   and re-run **Infra** (platform) so collectors pick them up. Import `deploy/grafana/wire-platform-dashboard.json`.
+   Alerts come from Terraform and need the `ALERT_EMAIL` secret: see [ALERTING-STRATEGY.md](ALERTING-STRATEGY.md).
 8. Merge to `main`, run the **Infra** workflow (step 6), then set the variable `RELEASE_ENABLED=true` (the release is skipped until then, because it needs MongoDB) and run **Release**. The first release goes live on blue at 100%; later releases stage green, wait for approval, then shift traffic.
    On the very first release the Gateway needs about 10 minutes and the managed certificate up to ~45 minutes, so the smoke test waits that long.
 
