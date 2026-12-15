@@ -27,6 +27,19 @@ module "hierarchy" {
   labels              = var.labels
 }
 
+# One-time adoption of the project that already exists (manage_existing_project = true, create_project = false).
+# Config-driven import: Terraform brings it under management during plan, so the plan shows exactly what would change.
+# Once the project is in state this block does nothing; it can stay or be deleted in a later change.
+locals {
+  import_existing_project = var.manage_existing_project && !var.create_project
+}
+
+import {
+  for_each = local.import_existing_project ? toset([0]) : toset([])
+  to       = module.hierarchy.google_project.this[each.key]
+  id       = var.project_id
+}
+
 # The project resource moved into the module (state-only; no effect where it was never managed).
 moved {
   from = google_project.this

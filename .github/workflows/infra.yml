@@ -56,6 +56,13 @@ jobs:
       - name: Plan
         working-directory: infra/terraform
         run: terraform plan -input=false -out=tfplan
+      - name: Refuse a plan that deletes or replaces the project or its folder
+        working-directory: infra/terraform
+        run: |
+          terraform show -json tfplan > /tmp/plan.json
+          bad="$(jq -r '.resource_changes[]? | select(.type=="google_project" or .type=="google_folder") | select(.change.actions | index("delete")) | .address' /tmp/plan.json)"
+          if [ -n "$bad" ]; then echo "the plan would delete or replace: $bad"; exit 1; fi
+          jq -r '.resource_changes[]? | select(.type=="google_project" or .type=="google_folder") | "\(.address): \(.change.actions | join(","))"' /tmp/plan.json
       - name: Apply
         if: inputs.apply
         working-directory: infra/terraform
