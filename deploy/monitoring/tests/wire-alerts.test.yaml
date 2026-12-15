@@ -90,6 +90,15 @@ tests:
       - { eval_time: 70m, alertname: WireSLOAvailabilityBurn, exp_alerts: [] }
       - { eval_time: 70m, alertname: WireSLOReadLatencyBurn, exp_alerts: [] }
 
+  - name: a pod without the 300 ms bucket (an older release) is not counted as slow
+    interval: 1m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200",track="green"}', values: '0+50x90' }
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200",track="blue"}', values: '0+20x90' }
+      - { series: 'http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200",track="blue",le="0.3"}', values: '0+20x90' }
+    alert_rule_test:
+      - { eval_time: 70m, alertname: WireSLOReadLatencyBurn, exp_alerts: [] }
+
   - name: slow reads burn the read latency budget
     interval: 1m
     input_series:

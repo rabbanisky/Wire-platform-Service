@@ -224,7 +224,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d])))",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d])))",
           "legendFormat": ""
         }
       ],
@@ -275,7 +275,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d]))) / 0.01",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d]))) / 0.01",
           "legendFormat": ""
         }
       ],
@@ -329,12 +329,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[1h]))) / 0.01",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[1h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[1h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[1h]))) / 0.01",
           "legendFormat": "1h"
         },
         {
           "refId": "B",
-          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[6h]))) / 0.01",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[6h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[6h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[6h]))) / 0.01",
           "legendFormat": "6h"
         }
       ],
@@ -389,7 +389,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])))",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d])))",
           "legendFormat": ""
         }
       ],
@@ -440,7 +440,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]))) / 0.05",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d]))) / 0.05",
           "legendFormat": ""
         }
       ],
@@ -494,12 +494,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h]))) / 0.05",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[1h]))) / 0.05",
           "legendFormat": "1h"
         },
         {
           "refId": "B",
-          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h]))) / 0.05",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[6h]))) / 0.05",
           "legendFormat": "6h"
         }
       ],
@@ -554,7 +554,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])))",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d])))",
           "legendFormat": ""
         }
       ],
@@ -605,7 +605,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]))) / 0.01",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d]))) / 0.01",
           "legendFormat": ""
         }
       ],
@@ -659,12 +659,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h]))) / 0.01",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[1h]))) / 0.01",
           "legendFormat": "1h"
         },
         {
           "refId": "B",
-          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h]))) / 0.01",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h]) and ignoring(le) increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[6h]))) / 0.01",
           "legendFormat": "6h"
         }
       ],
