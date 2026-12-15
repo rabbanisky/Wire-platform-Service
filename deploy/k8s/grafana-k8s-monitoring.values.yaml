@@ -1,0 +1,47 @@
+# Grafana Cloud Kubernetes monitoring (chart grafana/k8s-monitoring), installed in both clusters by
+# deploy/scripts/observability.sh, which adds cluster.name and the OTLP URL with --set.
+# Sends cluster metrics, and the container logs of the wire namespace. Logs are read through the Kubernetes API by
+# one pod, so there is no per-node agent. Requests are set because Autopilot gives a container without them
+# 500m CPU and 2 GiB, which central's quota has no room for.
+destinations:
+  grafana-cloud-otlp:
+    type: otlp
+    protocol: http
+    metrics: { enabled: true }
+    logs: { enabled: true }
+    traces: { enabled: false }
+    auth: { type: basic }
+    secret: { create: false, name: grafana-cloud-k8s, namespace: monitoring }
+
+clusterMetrics:
+  enabled: true
+  collector: alloy-metrics
+
+podLogsViaKubernetesApi:
+  enabled: true
+  collector: alloy-logs
+  namespaces: [wire]
+
+collectors:
+  alloy-metrics:
+    presets: [clustered, statefulset]
+    alloy:
+      resources: { requests: { cpu: 50m, memory: 256Mi }, limits: { memory: 512Mi } }
+    configReloader:
+      resources: { requests: { cpu: 10m, memory: 50Mi } }
+  alloy-logs:
+    presets: [clustered, deployment]
+    alloy:
+      resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
+    configReloader:
+      resources: { requests: { cpu: 10m, memory: 50Mi } }
+
+telemetryServices:
+  kube-state-metrics:
+    deploy: true
+    resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 256Mi } }
+
+alloy-operator:
+  resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 256Mi } }
+  waitForAlloyRemoval: # the chart's short install and uninstall jobs
+    resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 128Mi } }
