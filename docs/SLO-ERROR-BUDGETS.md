@@ -17,6 +17,9 @@ is very low (about 25 submissions a day when last measured), so revisit them aft
 "Public" means `user-wire-transaction`, without `/actuator`. The queries are in
 `deploy/monitoring/rules/wire-alerts.yaml` (alerts) and `deploy/grafana/wire-slo.json` (dashboard).
 
+The latency queries count only requests from pods that publish the threshold's histogram bucket, so requests served by
+a release older than the threshold are left out instead of being counted as slow.
+
 What these do not see:
 
 - A request that never reaches the application (load balancer or cluster down). The uptime check covers that.
