@@ -23,8 +23,18 @@ permissions:
 env:
   TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
   TF_VAR_billing_account: ${{ secrets.GCP_BILLING_ACCOUNT }}
-  TF_VAR_org_id: ${{ vars.GCP_ORG_ID }}
+  # Resource hierarchy (docs/GCP-HIERARCHY.md). An empty required value fails the plan with a message naming the variable.
+  TF_VAR_organization_id: ${{ vars.GCP_ORG_ID }}
+  TF_VAR_hierarchy_mode: ${{ vars.GCP_HIERARCHY_MODE }}
   TF_VAR_folder_id: ${{ vars.GCP_FOLDER_ID }}
+  TF_VAR_folder_display_name: ${{ vars.GCP_FOLDER_NAME }}
+  TF_VAR_manage_existing_project: ${{ vars.GCP_MANAGE_EXISTING_PROJECT || 'false' }}
+  TF_VAR_labels: ${{ format('{{"environment":"{0}","owner":"{1}","cost_center":"{2}"}}', vars.LABEL_ENVIRONMENT, vars.LABEL_OWNER, vars.LABEL_COST_CENTER) }}
+  TF_VAR_team_principals: ${{ vars.TEAM_PRINCIPALS_JSON || '{}' }}
+  TF_VAR_iam_scope: ${{ vars.IAM_SCOPE || 'project' }}
+  TF_VAR_terraform_owner_during_migration: ${{ vars.TERRAFORM_OWNER_DURING_MIGRATION || 'true' }}
+  TF_VAR_guardrail_policies: ${{ vars.GUARDRAIL_POLICIES_JSON || '{}' }}
+  TF_VAR_guardrails_scope: ${{ vars.GUARDRAILS_SCOPE || 'auto' }}
   TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
   PROJECT: ${{ vars.GCP_PROJECT_ID }}
 

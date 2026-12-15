@@ -47,21 +47,74 @@ resource "google_service_account_iam_member" "terraform_wif" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.ref/refs/heads/main"
 }
 
-resource "google_project_iam_member" "deployer" {
-  for_each = toset([
-    "roles/container.developer", "roles/container.clusterViewer", "roles/artifactregistry.writer", "roles/secretmanager.secretAccessor",
-    "roles/compute.viewer", "roles/gkehub.viewer", "roles/monitoring.viewer", "roles/bigquery.dataViewer",
-  ])
-  project = var.project_id
-  role    = each.value
-  member  = "serviceAccount:${google_service_account.deployer.email}"
+# Project and folder IAM (modules/project-iam): separate, configurable principals with predefined roles.
+module "project_iam" {
+  source                           = "./modules/project-iam"
+  project_id                       = module.hierarchy.project_id
+  scope                            = var.iam_scope
+  folder_id                        = module.hierarchy.folder_id
+  team_principals                  = var.team_principals
+  cicd_member                      = "serviceAccount:${google_service_account.deployer.email}"
+  terraform_member                 = "serviceAccount:${google_service_account.terraform.email}"
+  terraform_owner_during_migration = var.terraform_owner_during_migration
 }
 
-# Terraform manages the whole POC project; scope this down for anything beyond a POC.
-resource "google_project_iam_member" "terraform" {
-  project = var.project_id
-  role    = "roles/owner"
-  member  = "serviceAccount:${google_service_account.terraform.email}"
+# State moves only: the deployer's eight grants keep their identity inside the module.
+moved {
+  from = google_project_iam_member.deployer["roles/container.developer"]
+  to   = module.project_iam.google_project_iam_member.cicd["roles/container.developer"]
+}
+
+moved {
+  from = google_project_iam_member.deployer["roles/container.clusterViewer"]
+  to   = module.project_iam.google_project_iam_member.cicd["roles/container.clusterViewer"]
+}
+
+moved {
+  from = google_project_iam_member.deployer["roles/artifactregistry.writer"]
+  to   = module.project_iam.google_project_iam_member.cicd["roles/artifactregistry.writer"]
+}
+
+moved {
+  from = google_project_iam_member.deployer["roles/secretmanager.secretAccessor"]
+  to   = module.project_iam.google_project_iam_member.cicd["roles/secretmanager.secretAccessor"]
+}
+
+moved {
+  from = google_project_iam_member.deployer["roles/compute.viewer"]
+  to   = module.project_iam.google_project_iam_member.cicd["roles/compute.viewer"]
+}
+
+moved {
+  from = google_project_iam_member.deployer["roles/gkehub.viewer"]
+  to   = module.project_iam.google_project_iam_member.cicd["roles/gkehub.viewer"]
+}
+
+moved {
+  from = google_project_iam_member.deployer["roles/monitoring.viewer"]
+  to   = module.project_iam.google_project_iam_member.cicd["roles/monitoring.viewer"]
+}
+
+moved {
+  from = google_project_iam_member.deployer["roles/bigquery.dataViewer"]
+  to   = module.project_iam.google_project_iam_member.cicd["roles/bigquery.dataViewer"]
+}
+
+moved {
+  from = google_project_iam_member.terraform
+  to   = module.project_iam.google_project_iam_member.terraform_owner[0]
+}
+
+# Organization policies for the platform (all off unless guardrail_policies switches them on).
+locals {
+  guardrails_scope  = var.guardrails_scope == "auto" ? (module.hierarchy.folder_created ? "folder" : "project") : var.guardrails_scope
+  guardrails_parent = local.guardrails_scope == "folder" ? module.hierarchy.parent : "projects/${module.hierarchy.project_id}"
+}
+
+module "guardrails" {
+  source   = "./modules/guardrails"
+  parent   = local.guardrails_parent
+  policies = var.guardrail_policies
 }
 
 # ---------------------------------------------------------------- pods -> GCP (Workload Identity, no keys)

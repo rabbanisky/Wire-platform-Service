@@ -35,8 +35,8 @@ an IP allowlist and without self-hosted runners.
 
 ## One-time setup (you)
 1. Tools: `gcloud` (logged in as an owner of the billing account), `terraform`, `gh`.
-2. `cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars` and fill in `billing_account` (`org_id` / `folder_id` stay empty
-   for a personal account without an organization). The script skips project creation if the project already exists. The Cloud DNS zone
+2. `cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars` and fill in `organization_id`, `hierarchy_mode`, the folder inputs, `labels` and `billing_account` (see
+   [GCP-HIERARCHY.md](GCP-HIERARCHY.md); the organization is mandatory and the project always sits under a folder). The script skips project creation if the project already exists. The Cloud DNS zone
    `wireplatformservice-com` is expected in the same project; if it lives elsewhere set `dns_project`.
 3. `scripts/bootstrap-gcp.sh` creates the project (if asked), the state bucket `wireplatformservice-tfstate` and applies Terraform once.
    Cluster creation takes 10-15 minutes.
