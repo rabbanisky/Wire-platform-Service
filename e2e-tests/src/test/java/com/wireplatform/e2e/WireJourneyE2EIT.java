@@ -8,8 +8,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -24,7 +27,8 @@ import tools.jackson.databind.json.JsonMapper;
  * the staging Gateway in the release pipeline) and is skipped when no URL is given.
  *
  * Scenario ids are fixed (T-0001..T-0011), so a re-run against the same database is answered idempotently
- * with the stored outcome and the expected results stay the same.
+ * with the stored outcome and the expected results stay the same. Those replays never reach App 2, so one more
+ * wire with a new SMOKE- id is submitted on every run to show that a wire still goes all the way through.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class WireJourneyE2EIT {
@@ -34,6 +38,7 @@ class WireJourneyE2EIT {
     private static String base;
     /** Pins every request to one colour through the Gateway (x-wire-track), used to smoke-test before cutover. */
     private static String track;
+    private static final String NEW_ID = "SMOKE-" + UUID.randomUUID();
 
     /** Expected final outcome per scenario, identical to the Python platform. Order matters for structuring. */
     private static final Map<String, String> EXPECTED = new LinkedHashMap<>();
@@ -129,10 +134,24 @@ class WireJourneyE2EIT {
 
     @Test
     @Order(5)
+    void aNewWireIsVerifiedAndSettled() throws Exception {
+        // small amount, home country, yesterday at noon: always approved and far below the daily cap
+        String noonYesterday = LocalDate.now(ZoneOffset.UTC).minusDays(1) + "T12:00:00-07:00";
+        Map<String, Object> body = Map.of("transaction_id", NEW_ID, "customer_id", "C1001", "trans_amount", 1,
+                "currency", "CAD", "location", Map.of("city", "Calgary", "country", "CA"), "timestamp", noonYesterday);
+        HttpResponse<String> r = post("/api/v1/wires", JSON.writeValueAsString(body));
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
+        JsonNode wire = JSON.readTree(r.body());
+        assertThat(wire.get("status").asString()).as(r.body()).isEqualTo("SETTLED");
+        assertThat(wire.get("clearance").get("settlement_id").asString()).startsWith("STL-");
+    }
+
+    @Test
+    @Order(6)
     void wiresAreListedForTheUser() throws Exception {
         JsonNode list = JSON.readTree(get("/api/v1/wires?limit=200").body());
         assertThat(list.isArray()).isTrue();
-        assertThat(list.findValuesAsString("transaction_id")).contains("T-0001", "T-0008");
+        assertThat(list.findValuesAsString("transaction_id")).contains(NEW_ID);
     }
 
     private static HttpResponse<String> get(String path) throws Exception {

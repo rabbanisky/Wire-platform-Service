@@ -16,6 +16,8 @@ if [[ "$args" == *api/v1/query* ]]; then
   exit 0
 fi
 echo "$args" >>"$STUB_LOG"
+# a submitted wire answers with WIRE as its status
+if [[ "$args" == *'Content-Type: application/json'* ]]; then echo "{\"status\":\"${WIRE-SETTLED}\"}"; exit 0; fi
 if [ -n "${BROKEN_PATH:-}" ] && [[ "$args" == *"$BROKEN_PATH"* ]]; then printf 500; else printf 200; fi
 STUBEOF
 printf '#!/usr/bin/env bash\necho token\n' >"$STUB/gcloud"
@@ -40,5 +42,9 @@ P90=2.5 run "slow public API rolls back" 1 0 ""
 P90="" run "no latency data rolls back" 1 0 ""
 FAILED=1 run "a failed wire rolls back" 1 0 ""
 FAILED="" run "no failed-wire data rolls back" 1 0 ""
+WIRE=PENDING_RETRY run "a new wire left pending rolls back" 1 0 ""
+WIRE="" run "no answer to a new wire rolls back" 1 0 ""
+run "healthy colour submits a new wire" 0 0 ""
+if grep -q '"transaction_id":"SMOKE-' "$STUB_LOG"; then echo "PASS a wire with a new SMOKE- id was submitted"; else echo "FAIL no new wire was submitted"; failures=$((failures + 1)); fi
 if grep -qv 'x-wire-track: green' "$STUB_LOG"; then echo "FAIL probes are not all pinned to the new colour"; failures=$((failures + 1)); else echo "PASS probes are pinned to the new colour"; fi
 exit $((failures > 0))

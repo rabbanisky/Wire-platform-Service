@@ -1,8 +1,8 @@
--- Examples against the deduplicated view
+-- Examples against the deduplicated view. IDs starting SMOKE- are release checks, not customer wires.
 -- Settled volume per day
 SELECT DATE(processed_at) AS day, COUNT(*) AS wires, SUM(amount) AS total
 FROM `wireplatformservice.wire_analytics.clearance_ledger_dedup`
-WHERE status = 'SETTLED' GROUP BY day ORDER BY day DESC;
+WHERE status = 'SETTLED' AND NOT STARTS_WITH(transaction_id, 'SMOKE-') GROUP BY day ORDER BY day DESC;
 
 -- Rejections by cause
 SELECT rejection_code, COUNT(*) AS n
