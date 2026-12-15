@@ -29,11 +29,10 @@ public class CorrelationFilter extends OncePerRequestFilter {
         MDC.put(Correlation.MDC_REQUEST_ID, requestId);
         MDC.put(Correlation.MDC_TRACE_ID, traceId);
         response.setHeader(Correlation.REQUEST_ID_HEADER, requestId);
-        try {
-            chain.doFilter(request, response);
-        } finally {
-            MDC.remove(Correlation.MDC_REQUEST_ID);
-            MDC.remove(Correlation.MDC_TRACE_ID);
-        }
+        chain.doFilter(request, response);
+        // Not in a finally block: if the request fails, the servlet container logs the error on this thread after
+        // this filter returns, and that line must keep the ids. The next request on the thread replaces them.
+        MDC.remove(Correlation.MDC_REQUEST_ID);
+        MDC.remove(Correlation.MDC_TRACE_ID);
     }
 }

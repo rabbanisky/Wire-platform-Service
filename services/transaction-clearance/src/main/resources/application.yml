@@ -1,4 +1,6 @@
 spring:
+  main:
+    banner-mode: "off"
   application:
     name: transaction-clearance
   jackson:
@@ -11,8 +13,9 @@ server:
   shutdown: graceful
 
 logging:
-  pattern:
-    correlation: "[%X{request_id:-},%X{trace_id:-}] "
+  structured:
+    format:
+      console: com.wireplatform.common.logging.GcpJsonLogFormatter
 
 management:
   endpoints:

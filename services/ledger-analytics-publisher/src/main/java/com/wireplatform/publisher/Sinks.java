@@ -27,7 +27,7 @@ class Sinks {
         if ("pubsub".equalsIgnoreCase(props.sink())) {
             return new PubSubSink(props.pubsub());
         }
-        log.info("ledger_sink=log (local mode: events are written to the log, not Pub/Sub)");
+        log.atInfo().addKeyValue("sink", "log").log("ledger_sink");
         return new LogSink();
     }
 
@@ -63,7 +63,8 @@ class Sinks {
                 channel = null;
             }
             publisher = b.build();
-            log.info("ledger_sink=pubsub topic=projects/{}/topics/{}", cfg.projectId(), cfg.topic());
+            log.atInfo().addKeyValue("sink", "pubsub")
+                    .addKeyValue("topic", "projects/" + cfg.projectId() + "/topics/" + cfg.topic()).log("ledger_sink");
         }
 
         @Override

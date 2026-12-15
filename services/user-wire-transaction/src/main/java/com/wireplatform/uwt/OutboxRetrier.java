@@ -1,5 +1,6 @@
 package com.wireplatform.uwt;
 
+import com.mongodb.MongoException;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import com.wireplatform.common.web.Correlation;
@@ -54,7 +55,8 @@ class OutboxRetrier implements ApplicationRunner {
         try {
             store.createIndexes();
         } catch (RuntimeException e) {
-            log.warn("index_creation_deferred error={}", e.toString());
+            log.atWarn().addKeyValue("error_category", "database").addKeyValue("error", e.toString())
+                    .log("index_creation_deferred");
         }
     }
 
@@ -64,8 +66,8 @@ class OutboxRetrier implements ApplicationRunner {
         MDC.put(Correlation.MDC_REQUEST_ID, requestId);
         MDC.put(Correlation.MDC_TRACE_ID, requestId);
         try {
-            service.redeliver(id, staleBefore).ifPresent(w -> log.info(
-                    "outbox_redelivery transaction_id={} status={} attempts={}", id, w.status(), w.attempts()));
+            service.redeliver(id, staleBefore).ifPresent(w -> log.atInfo().addKeyValue("transaction_id", id)
+                    .addKeyValue("status", w.status()).addKeyValue("attempts", w.attempts()).log("outbox_redelivery"));
         } finally {
             MDC.remove(Correlation.MDC_REQUEST_ID);
             MDC.remove(Correlation.MDC_TRACE_ID);
@@ -86,7 +88,7 @@ class OutboxRetrier implements ApplicationRunner {
                 Instant renewed = clock.instant();
                 // renewed before each wire: the batch can run far longer than the lock time
                 if (!store.tryLock("outbox", owner, renewed, renewed.plus(props.outbox().lockTtl()))) {
-                    log.warn("outbox_lock_lost: stopping this batch");
+                    log.atWarn().addKeyValue("error_category", "leadership").log("outbox_lock_lost");
                     break;
                 }
                 redeliver(id, staleBefore);
@@ -95,7 +97,13 @@ class OutboxRetrier implements ApplicationRunner {
                 pending.set(store.countByStatus(WireModels.PENDING_RETRY));
             }
         } catch (RuntimeException e) {
-            log.warn("outbox_poll_failed error={}", e.toString());
+            boolean database = e instanceof MongoException;
+            var event = log.atWarn().addKeyValue("error_category", database ? "database" : "unexpected")
+                    .addKeyValue("error_type", e.getClass().getName()).addKeyValue("error", e.toString());
+            if (!database) {
+                event = event.setCause(e);
+            }
+            event.log("outbox_poll_failed");
         }
     }
 }

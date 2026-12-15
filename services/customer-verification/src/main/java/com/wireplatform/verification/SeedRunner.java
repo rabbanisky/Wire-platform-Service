@@ -53,11 +53,11 @@ class SeedRunner implements ApplicationRunner {
                     throw e;
                 }
             }
-            log.info("seed_applied change={} customers={} scenarios={}", SeedData.CHANGE_ID,
-                    SeedData.CUSTOMERS.size(), SeedData.SCENARIOS.size());
+            log.atInfo().addKeyValue("change", SeedData.CHANGE_ID).addKeyValue("customers", SeedData.CUSTOMERS.size())
+                    .addKeyValue("scenarios", SeedData.SCENARIOS.size()).log("seed_applied");
         } catch (MongoException | Models.DataUnavailableException e) {
             // readiness stays DOWN (no customers) until MongoDB is reachable; the next restart retries the seed
-            log.error("seed_failed error={}", e.toString());
+            log.atError().addKeyValue("error_category", "database").setCause(e).log("seed_failed");
         }
     }
 }

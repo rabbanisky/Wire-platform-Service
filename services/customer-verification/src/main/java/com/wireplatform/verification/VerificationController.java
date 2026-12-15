@@ -80,9 +80,11 @@ public class VerificationController {
         registry.counter("wire.verification.decisions", "decision", v.decision()).increment();
         riskScore.record(v.riskScore());
         repo.saveVerification(txn, v, now);
-        log.info("verification_decision transaction_id={} customer_id={} decision={} risk_score={} amount={} country={} reason_codes={}",
-                txn.transactionId(), txn.customerId(), v.decision(), v.riskScore(), txn.transAmount(),
-                txn.location().country(), v.reasons().stream().map(Models.Reason::code).toList());
+        log.atInfo().addKeyValue("transaction_id", txn.transactionId()).addKeyValue("customer_id", txn.customerId())
+                .addKeyValue("decision", v.decision()).addKeyValue("risk_score", v.riskScore())
+                .addKeyValue("country", txn.location().country())
+                .addKeyValue("reason_codes", v.reasons().stream().map(Models.Reason::code).toList())
+                .log("verification_decision");
         return new Run(txn, customer, v);
     }
 
@@ -168,7 +170,7 @@ public class VerificationController {
             }
         }
         customers.forEach(repo::upsertCustomer);
-        log.info("customers_imported count={}", customers.size());
+        log.atInfo().addKeyValue("count", customers.size()).log("customers_imported");
         return Map.of("imported", customers.size());
     }
 
@@ -188,7 +190,8 @@ public class VerificationController {
     @ExceptionHandler(DataUnavailableException.class)
     ResponseEntity<Map<String, String>> dataUnavailable(DataUnavailableException e) {
         registry.counter("customer.data.unavailable").increment();
-        log.error("customer_data_unavailable error={}", e.getMessage());
+        log.atError().addKeyValue("error_category", "database").addKeyValue("error", e.getMessage())
+                .log("customer_data_unavailable");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "data_unavailable", "message", "Customer data is temporarily unavailable"));
     }

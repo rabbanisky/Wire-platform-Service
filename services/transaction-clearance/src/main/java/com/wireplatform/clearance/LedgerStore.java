@@ -81,7 +81,8 @@ public class LedgerStore {
             ledger.createIndex(Indexes.descending("processed_at"), new IndexOptions().name("processed_at_desc"));
         } catch (RuntimeException e) {
             // the database may be down at start; readiness keeps the pod out of the load balancer until it is back
-            org.slf4j.LoggerFactory.getLogger(LedgerStore.class).warn("index_creation_deferred error={}", e.toString());
+            org.slf4j.LoggerFactory.getLogger(LedgerStore.class).atWarn().addKeyValue("error_category", "database")
+                    .addKeyValue("error", e.toString()).log("index_creation_deferred");
         }
     }
 
