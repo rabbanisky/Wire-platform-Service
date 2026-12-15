@@ -76,9 +76,13 @@ not). A person does:
 3. `gcloud beta projects move wireplatformservice --folder=<FOLDER_ID>` (needs `roles/resourcemanager.projectMover` on the
    destination and `resourcemanager.projects.move` on the project). **Effects:** the project starts inheriting the folder's and
    organization's IAM and any organization policies. Check them first (`gcloud resource-manager org-policies list --folder=<ID>`).
-4. Import and start managing it: `terraform import 'module.hierarchy.google_project.this[0]' wireplatformservice`, then set
-   `manage_existing_project = true` and run `terraform plan`. Expect an in-place update of labels and name only; **stop if the
-   plan wants to replace or destroy the project**.
+4. Import and start managing it: set the repository variable `GCP_MANAGE_EXISTING_PROJECT` to `true` and make sure the secret
+   `GCP_BILLING_ACCOUNT` holds the project's real billing account. Run **Infra** with `apply` **unticked** first. The `import`
+   block in `project.tf` imports the project during plan, and the plan lists what would change. Expect an in-place update of
+   name, labels and the two create-time settings (`auto_create_network`, `deletion_policy`) that the API does not return;
+   **stop if the plan wants to replace or destroy the project**: the workflow also refuses any plan that deletes or replaces a
+   `google_project` or `google_folder` (step "Refuse a plan that deletes or replaces ..."). Then run it again with `apply` ticked.
+   Afterwards the import block does nothing and may be removed.
 
 ## IAM model (`modules/project-iam`)
 
