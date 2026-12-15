@@ -10,9 +10,8 @@ resource "google_folder" "this" {
   display_name = var.folder_display_name
   parent       = "organizations/${var.organization_id}"
 
-  lifecycle {
-    prevent_destroy = true
-  }
+  # the provider refuses terraform destroy / any plan that deletes the folder while this is true
+  deletion_protection = true
 }
 
 resource "google_project" "this" {
@@ -22,11 +21,11 @@ resource "google_project" "this" {
   folder_id           = local.folder_id
   billing_account     = var.billing_account
   auto_create_network = false
+  # PREVENT: the provider refuses to delete the project (a terraform destroy fails until this is changed in a reviewed edit)
   deletion_policy     = "PREVENT"
   labels              = var.labels
 
   lifecycle {
-    prevent_destroy = true
     precondition {
       condition     = var.billing_account != ""
       error_message = "Terraform manages the project, so billing_account is required (XXXXXX-XXXXXX-XXXXXX)."

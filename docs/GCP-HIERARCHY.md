@@ -26,7 +26,7 @@ always a folder. A separate secondary project is not built: the platform runs tw
 | `organization_id` | required | required |
 | `folder_id` | required, numeric | must be empty (fails otherwise) |
 | `folder_display_name` | ignored | required, 3-30 characters |
-| Folder | not touched | created under the organization, `prevent_destroy` |
+| Folder | not touched | created under the organization, `deletion_protection` |
 | Guardrails `auto` scope | project (the folder may be shared) | folder (dedicated) |
 
 ## Variables
@@ -127,7 +127,7 @@ from a run.
 
 - State is remote (GCS, versioned). `*.tfvars` is git-ignored; only `terraform.tfvars.example` with placeholders is committed. No
   variable in this change holds a secret; no output prints one.
-- The project has `deletion_policy = "PREVENT"` and `prevent_destroy`; a created folder has `prevent_destroy`. To really delete
+- The project has `deletion_policy = "PREVENT"` and a created folder has `deletion_protection = true`; the provider refuses to delete either (a `lifecycle.prevent_destroy` was not used because it also blocks the offline tests' cleanup). To really delete
   either, remove those settings in a reviewed change first, then destroy.
 - Terraform runs through a dedicated service account that only the main branch of this repository can impersonate.
 - The project cannot be created at organization level: `google_project.folder_id` is always set and `org_id` never is.
@@ -150,7 +150,7 @@ guardrails: `roles/orgpolicy.policyAdmin`. Required APIs: cloudresourcemanager, 
 | `Every label value ...` | an email address or capital letters in a label |
 | `Terraform manages the project, so billing_account is required` | `create_project` or `manage_existing_project` without billing |
 | `Error 403 ... resourcemanager.projects.move` | the person moving lacks `projectMover` on the destination |
-| `Cannot destroy resource ... prevent_destroy` | working as designed (see protection above) |
+| `deletion_protection` / `deletion_policy` error on destroy | working as designed (see protection above) |
 
 ## Tests
 

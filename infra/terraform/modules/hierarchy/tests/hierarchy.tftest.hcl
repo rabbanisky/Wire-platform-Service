@@ -175,6 +175,19 @@ run "project_deletion_is_prevented" {
   }
 }
 
+run "created_folder_is_protected" {
+  command = apply
+  variables {
+    hierarchy_mode      = "create_folder"
+    folder_id           = ""
+    folder_display_name = "Wire Platform"
+  }
+  assert {
+    condition     = google_folder.this[0].deletion_protection == true
+    error_message = "a Terraform-created folder must have deletion protection"
+  }
+}
+
 run "unmanaged_project_creates_nothing" {
   command = apply
   variables {
