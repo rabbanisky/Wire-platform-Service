@@ -25,6 +25,9 @@ resource "google_project" "this" {
   labels              = var.labels
 
   lifecycle {
+    # Create-time setting. For a project that already exists the provider would act on a change to false by deleting
+    # its default network; that is a separate, deliberate decision, not a side effect of adopting the project.
+    ignore_changes = [auto_create_network]
     precondition {
       condition     = var.billing_account != ""
       error_message = "Terraform manages the project, so billing_account is required (XXXXXX-XXXXXX-XXXXXX)."
