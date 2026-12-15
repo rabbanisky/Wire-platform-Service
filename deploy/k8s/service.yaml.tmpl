@@ -44,6 +44,8 @@ ${HOST_ALIASES}
             - { name: PORT, value: "${PORT}" }
             - { name: REGION, value: "${REGION}" }
             - { name: TRACK, value: "${COLOR}" }
+            - { name: SERVICE_VERSION, value: "${TAG}" }
+            - { name: ENVIRONMENT, value: "production" }
             - { name: HEALTH_SHOW_DETAILS, value: "when-authorized" }
             - name: SHARED_SECRET
               valueFrom: { secretKeyRef: { name: wire-secrets, key: SHARED_SECRET } }

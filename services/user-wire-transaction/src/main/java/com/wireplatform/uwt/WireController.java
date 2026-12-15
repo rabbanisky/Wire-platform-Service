@@ -99,7 +99,8 @@ public class WireController {
     /** MongoDB error before the save was confirmed. A resend with the same transaction id is always safe. */
     @ExceptionHandler(MongoException.class)
     ResponseEntity<Map<String, String>> dbDown(MongoException e) {
-        log.error("wire_store_unavailable error={}", e.toString());
+        log.atError().addKeyValue("error_category", "database").addKeyValue("error", e.toString())
+                .log("wire_store_unavailable");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "temporarily_unavailable", "message", "The wire could not be confirmed. Please try again shortly with the same transaction ID."));
     }

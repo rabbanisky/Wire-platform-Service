@@ -59,7 +59,8 @@ public class HmacAuthFilter extends OncePerRequestFilter {
         byte[] body = request.getInputStream().readAllBytes();
         boolean ok = signed(request, body);
         if (!ok) {
-            log.warn("auth_rejected path={} remote={}", request.getRequestURI(), request.getRemoteAddr());
+            log.atWarn().addKeyValue("error_category", "authentication").addKeyValue("path", request.getRequestURI())
+                    .addKeyValue("remote", request.getRemoteAddr()).log("auth_rejected");
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.getWriter().write(

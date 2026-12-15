@@ -1,6 +1,9 @@
 package com.wireplatform.common.health;
 
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 
@@ -9,6 +12,11 @@ import org.springframework.boot.health.contributor.HealthIndicator;
  * e.g. bean "mongoHealthIndicator" shows as "mongo") and a metric ({@code wire_health_up{component}}).
  */
 public abstract class WireHealthCheck implements HealthIndicator {
+
+    private static final Logger log = LoggerFactory.getLogger(WireHealthCheck.class);
+
+    /** Last result seen; starts UP so that a check which is DOWN from the start is reported. */
+    private final AtomicBoolean lastUp = new AtomicBoolean(true);
 
     /** Component label used in the {@code wire_health_up} metric. */
     public abstract String component();
@@ -19,7 +27,7 @@ public abstract class WireHealthCheck implements HealthIndicator {
     @Override
     public Health health() {
         try {
-            Result r = check();
+            Result r = evaluate();
             return (r.up() ? Health.up() : Health.down()).withDetails(r.details()).build();
         } catch (Exception e) {
             return Health.down().withDetail("error", e.getClass().getSimpleName()).build();
@@ -28,9 +36,32 @@ public abstract class WireHealthCheck implements HealthIndicator {
 
     public boolean isUp() {
         try {
-            return check().up();
+            return evaluate().up();
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /** Runs the check and logs a change between UP and DOWN, with the reason the check gave. */
+    private Result evaluate() throws Exception {
+        try {
+            Result r = check();
+            if (lastUp.getAndSet(r.up()) != r.up()) {
+                if (r.up()) {
+                    log.atInfo().addKeyValue("component", component()).log("health_recovered");
+                } else {
+                    log.atWarn().addKeyValue("error_category", "health").addKeyValue("component", component())
+                            .addKeyValue("details", r.details()).log("health_down");
+                }
+            }
+            return r;
+        } catch (Exception e) {
+            if (lastUp.getAndSet(false)) {
+                log.atWarn().addKeyValue("error_category", "health").addKeyValue("component", component())
+                        .addKeyValue("error_type", e.getClass().getName()).addKeyValue("error", e.getMessage())
+                        .log("health_down");
+            }
+            throw e;
         }
     }
 

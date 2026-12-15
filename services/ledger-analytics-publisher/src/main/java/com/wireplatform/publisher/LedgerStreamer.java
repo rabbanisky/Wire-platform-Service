@@ -24,7 +24,9 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -130,7 +132,8 @@ public class LedgerStreamer implements SmartLifecycle {
             try {
                 lease.release(); // let the standby take over at once
             } catch (MongoException e) {
-                log.warn("lease_release_failed error={}", e.toString());
+                log.atWarn().addKeyValue("error_category", "database").addKeyValue("error", e.toString())
+                        .log("lease_release_failed");
             }
         }
     }
@@ -153,7 +156,7 @@ public class LedgerStreamer implements SmartLifecycle {
                 if (e.getErrorCode() == CHANGE_STREAM_HISTORY_LOST) {
                     onHistoryLost();
                 } else {
-                    log.warn("ledger_stream_error error={}", e.toString());
+                    streamError(e);
                 }
                 failures.increment();
                 sleep(Duration.ofSeconds(2));
@@ -162,12 +165,26 @@ public class LedgerStreamer implements SmartLifecycle {
                     break;
                 }
                 failures.increment();
-                log.warn("ledger_stream_error error={}", e.toString());
+                streamError(e);
                 sleep(Duration.ofSeconds(2));
             } finally {
                 streaming.set(false);
             }
         }
+    }
+
+    /** Database and publish failures are expected during an outage: one line each. Anything else keeps its stack. */
+    private static void streamError(Exception e) {
+        boolean database = e instanceof MongoException;
+        boolean publish = e instanceof ExecutionException || e instanceof TimeoutException;
+        var event = log.atWarn()
+                .addKeyValue("error_category", database ? "database" : publish ? "publish" : "unexpected")
+                .addKeyValue("error_type", e.getClass().getName())
+                .addKeyValue("error", e.toString());
+        if (!database && !publish) {
+            event = event.setCause(e);
+        }
+        event.log("ledger_stream_error");
     }
 
     private boolean renewLease() {
@@ -178,14 +195,16 @@ public class LedgerStreamer implements SmartLifecycle {
             lagMillis.set(0);
         }
         if (ok != leader.getAndSet(ok)) {
-            log.info(ok ? "lease_acquired holder={}" : "lease_lost holder={}", lease.holder());
+            log.atInfo().addKeyValue("holder", lease.holder()).log(ok ? "lease_acquired" : "lease_lost");
         }
         return ok;
     }
 
     /** The oplog no longer holds the saved token: drop it and keep the last published time to replay from. */
     void onHistoryLost() {
-        log.error("change_stream_history_lost: replaying the ledger from the last published entry");
+        log.atError().addKeyValue("error_category", "database")
+                .addKeyValue("action", "replaying the ledger from the last published entry")
+                .log("change_stream_history_lost");
         checkpoints.updateOne(eq("_id", CHECKPOINT_ID), Updates.unset("resume_token"));
     }
 
@@ -200,7 +219,7 @@ public class LedgerStreamer implements SmartLifecycle {
         // the stream is opened before any replay, so entries written during the replay are not missed
         try (MongoChangeStreamCursor<ChangeStreamDocument<Document>> cursor = watch.cursor()) {
             streaming.set(true);
-            log.info("ledger_stream_opened resumed={}", resume);
+            log.atInfo().addKeyValue("resumed", resume).log("ledger_stream_opened");
             Instant nextRenew = clock.instant().plus(props.leaseRenew());
             if (!resume) {
                 if (!replay(cp)) {
@@ -218,7 +237,7 @@ public class LedgerStreamer implements SmartLifecycle {
                 }
                 if (clock.instant().isAfter(nextRenew)) {
                     if (!renewLease()) {
-                        log.warn("lease_lost_while_streaming: stopping stream");
+                        log.atWarn().addKeyValue("error_category", "leadership").log("lease_lost_while_streaming");
                         return;
                     }
                     nextRenew = clock.instant().plus(props.leaseRenew());
@@ -253,7 +272,7 @@ public class LedgerStreamer implements SmartLifecycle {
         }
         waitingSince.set(null);
         if (count > 0) {
-            log.info("ledger_replayed entries={}", count);
+            log.atInfo().addKeyValue("entries", count).log("ledger_replayed");
         }
         return true;
     }

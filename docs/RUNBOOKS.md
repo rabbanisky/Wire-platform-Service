@@ -18,8 +18,11 @@ Application logs (Cloud Logging, Logs Explorer):
 
 ```
 resource.type="k8s_container" resource.labels.namespace_name="wire" resource.labels.container_name="app"
-textPayload:"wire_failed"
+jsonPayload.message="wire_failed"
 ```
+
+Field names are listed in [OBSERVABILITY-ARCHITECTURE.md](OBSERVABILITY-ARCHITECTURE.md). The queries in this file need a
+release that writes JSON logs; for older pods replace `jsonPayload.message=` with `textPayload:`.
 
 **Severity:** `critical` means users or money records are affected now: act immediately. `warning` means act within
 the working day, sooner if it is getting worse.
@@ -79,7 +82,7 @@ the working day, sooner if it is getting worse.
 **Check**
 - Did a release just happen? Compare with the Actions run time.
 - Any WireComponentDown at the same time?
-- Logs: `textPayload:"wire_store_unavailable" OR textPayload:"Exception"`
+- Logs: `jsonPayload.message="wire_store_unavailable" OR severity>=ERROR`
 
 **Recover**
 - After a release: **Actions > Rollback > switch** to the previous colour.
@@ -101,7 +104,7 @@ the working day, sooner if it is getting worse.
 **Means:** a wire is `FAILED`. It will **not** be retried.
 
 **Check**
-- Logs: `textPayload:"wire_failed"` gives the transaction id and the reason.
+- Logs: `jsonPayload.message="wire_failed"` gives the transaction id and the reason.
 - `GET /api/v1/wires/<id>` shows the stored state.
 - Check the ledger before assuming nothing settled: `kubectl --context $C -n wire port-forward deploy/customer-verification-<colour> 8082`, then `curl "http://localhost:8082/api/v1/ledger?limit=200"` and look for the id.
 
@@ -115,7 +118,7 @@ the working day, sooner if it is getting worse.
 
 **Check**
 - Health of customer-verification and transaction-clearance.
-- Logs: `textPayload:"wire_pending_retry"`
+- Logs: `jsonPayload.message="wire_pending_retry"`
 
 **Recover**
 - Restore the failing service. Delivery resumes by itself.
@@ -125,7 +128,7 @@ the working day, sooner if it is getting worse.
 **Means:** nothing is publishing the ledger to BigQuery. Settlement continues.
 
 **Check**
-- Publisher pods in both regions; logs `textPayload:"lease_"`
+- Publisher pods in both regions; logs `jsonPayload.message:"lease_"`
 - MongoDB health.
 
 **Recover**
@@ -136,7 +139,7 @@ the working day, sooner if it is getting worse.
 **Means:** the analytics feed is more than 60 seconds behind.
 
 **Check**
-- Publisher logs: `textPayload:"ledger_stream_error"`
+- Publisher logs: `jsonPayload.message="ledger_stream_error"`
 - Pub/Sub topic `wire-ledger-events` and its permissions.
 
 **Recover**

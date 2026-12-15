@@ -76,13 +76,14 @@ public class WireService {
         if (inserted.isEmpty()) {
             return replay(w);
         }
-        log.info("wire_received transaction_id={} customer_id={} amount={} submitted_by={}",
-                w.transactionId(), w.customerId(), w.transAmount(), submittedBy);
+        log.atInfo().addKeyValue("transaction_id", w.transactionId()).addKeyValue("customer_id", w.customerId())
+                .log("wire_received");
         try {
             return new Created(deliver(w.transactionId()), false);
         } catch (MongoException e) {
             // the wire is saved: say so, and leave it to the outbox, which picks up wires left mid-flight
-            log.error("wire_delivery_deferred transaction_id={} error={}", w.transactionId(), e.toString());
+            log.atError().addKeyValue("error_category", "database").addKeyValue("transaction_id", w.transactionId())
+                    .addKeyValue("error", e.toString()).log("wire_delivery_deferred");
             return new Created(w, false);
         }
     }
@@ -96,7 +97,8 @@ public class WireService {
                 && stored.location().equals(request.location())
                 && sameTime(stored.timestamp(), request.timestamp());
         if (!same) {
-            log.warn("wire_id_conflict transaction_id={} submitted_by={}", request.transactionId(), request.submittedBy());
+            log.atWarn().addKeyValue("error_category", "conflict").addKeyValue("transaction_id", request.transactionId())
+                    .addKeyValue("submitted_by", request.submittedBy()).log("wire_id_conflict");
             throw new TransactionIdConflictException("Transaction ID " + request.transactionId()
                     + " is already used by a different wire. Use a new ID to send this one.");
         }
@@ -142,7 +144,8 @@ public class WireService {
             Optional<Wire> done = store.complete(id, s, ver, clr, clock.instant());
             done.ifPresent(d -> {
                 registry.counter("wire.user.submissions", "outcome", s).increment();
-                log.info("wire_completed transaction_id={} status={} attempts={}", id, s, d.attempts());
+                log.atInfo().addKeyValue("transaction_id", id).addKeyValue("status", s)
+                        .addKeyValue("attempts", d.attempts()).log("wire_completed");
             });
             return done.orElseGet(() -> superseded(w));
         }
@@ -163,8 +166,9 @@ public class WireService {
         Optional<Wire> queued = store.scheduleRetry(w, next, error, now);
         queued.ifPresent(q -> {
             registry.counter("wire.user.submissions", "outcome", WireModels.PENDING_RETRY).increment();
-            log.warn("wire_pending_retry transaction_id={} attempts={} next_attempt_at={} error={}",
-                    w.transactionId(), w.attempts(), next, error);
+            log.atWarn().addKeyValue("error_category", "dependency").addKeyValue("transaction_id", w.transactionId())
+                    .addKeyValue("attempts", w.attempts()).addKeyValue("next_attempt_at", next)
+                    .addKeyValue("error", error).log("wire_pending_retry");
         });
         return queued.orElseGet(() -> superseded(w));
     }
@@ -173,14 +177,16 @@ public class WireService {
         Optional<Wire> done = store.fail(w, verification, clearance, error, clock.instant());
         done.ifPresent(d -> {
             registry.counter("wire.user.submissions", "outcome", WireModels.FAILED).increment();
-            log.error("wire_failed transaction_id={} attempts={} error={}", w.transactionId(), w.attempts(), error);
+            log.atError().addKeyValue("error_category", "delivery").addKeyValue("transaction_id", w.transactionId())
+                    .addKeyValue("attempts", w.attempts()).addKeyValue("error", error).log("wire_failed");
         });
         return done.orElseGet(() -> superseded(w));
     }
 
     /** A later attempt owns the wire or has already recorded its outcome: keep that and return it. */
     private Wire superseded(Wire w) {
-        log.info("wire_result_ignored transaction_id={} attempt={}", w.transactionId(), w.attempts());
+        log.atInfo().addKeyValue("transaction_id", w.transactionId()).addKeyValue("attempt", w.attempts())
+                .log("wire_result_ignored");
         return store.get(w.transactionId()).orElseThrow();
     }
 

@@ -50,7 +50,11 @@ class CorrelationLogIT {
 
         assertThat(output.getOut().lines().filter(l -> l.contains("wire_received")))
                 .isNotEmpty()
-                .allSatisfy(l -> assertThat(l).contains("req-check-42", "0123456789abcdef0123456789abcdef"));
+                .allSatisfy(l -> assertThat(l)
+                        .contains("req-check-42", "0123456789abcdef0123456789abcdef")
+                        .contains("\"severity\":\"INFO\"", "\"message\":\"wire_received\"",
+                                "\"service\":\"user-wire-transaction\"", "\"transaction_id\":\"LOG-1\"")
+                        .doesNotContain("amount"));
         db.drop();
     }
 }

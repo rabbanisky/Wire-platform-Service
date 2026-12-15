@@ -85,7 +85,8 @@ public class ClearanceClient {
                 lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
             }
             registry.counter("clearance.calls", "path", metricPath, "outcome", outcome).increment();
-            log.warn("clearance_call_failed attempt={} error={}", attempt + 1, lastError);
+            log.atWarn().addKeyValue("error_category", "dependency").addKeyValue("attempt", attempt + 1)
+                    .addKeyValue("error", lastError).log("clearance_call_failed");
             if (attempt < retries) {
                 try {
                     Thread.sleep(200L * (1L << attempt));

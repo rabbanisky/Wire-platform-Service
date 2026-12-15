@@ -51,8 +51,9 @@ public class ClearanceController {
             if (ClearanceDecider.SETTLED.equals(r.status())) {
                 registry.counter("wire.settled.amount", "currency", r.currency()).increment(r.amount().doubleValue());
             }
-            log.info("clearance_result transaction_id={} customer_id={} status={} rejection_code={} amount={} settlement_id={}",
-                    r.transactionId(), r.customerId(), r.status(), r.rejectionCode(), r.amount(), r.settlementId());
+            log.atInfo().addKeyValue("transaction_id", r.transactionId()).addKeyValue("customer_id", r.customerId())
+                    .addKeyValue("status", r.status()).addKeyValue("rejection_code", r.rejectionCode())
+                    .addKeyValue("settlement_id", r.settlementId()).log("clearance_result");
         }
         return ClearResponse.of(r, out.replayed());
     }
@@ -78,7 +79,8 @@ public class ClearanceController {
 
     @ExceptionHandler(MongoException.class)
     ResponseEntity<Map<String, String>> dataUnavailable(MongoException e) {
-        log.error("ledger_unavailable error={}", e.toString());
+        log.atError().addKeyValue("error_category", "database").addKeyValue("error", e.toString())
+                .log("ledger_unavailable");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", "data_unavailable", "message", "Ledger is temporarily unavailable"));
     }
