@@ -57,7 +57,7 @@ an IP allowlist and without self-hosted runners.
    printf '%s' '<instance id>' | gcloud secrets versions add grafana-cloud-instance-id --data-file=- --project wireplatformservice
    printf '%s' '<token>'       | gcloud secrets versions add grafana-cloud-token       --data-file=- --project wireplatformservice
    ```
-   and re-run **Infra** (platform) so collectors pick them up. Import `deploy/grafana/wire-platform-dashboard.json`.
+   and re-run **Infra** (platform) so collectors pick them up. Import the dashboards as described in `deploy/grafana/README.md`.
    Alerts come from Terraform and need the `ALERT_EMAIL` secret: see [ALERTING-STRATEGY.md](ALERTING-STRATEGY.md).
 8. Merge to `main`, run the **Infra** workflow (step 6), then set the variable `RELEASE_ENABLED=true` (the release is skipped until then, because it needs MongoDB) and run **Release**. The first release goes live on blue at 100%; later releases stage green, wait for approval, then shift traffic.
    On the very first release the Gateway needs about 10 minutes and the managed certificate up to ~45 minutes, so the smoke test waits that long.
@@ -65,7 +65,7 @@ an IP allowlist and without self-hosted runners.
 ## Release, cutover, rollback
 * **Stage** deploys the idle colour to both clusters and runs the e2e suite through the Gateway, pinned to that colour with `x-wire-track`.
 * **Approve** is the `production` environment gate.
-* **Cutover** moves 10% -> 50% -> 100%, running `deploy/scripts/monitor.sh` after each step (calls pinned to the new colour, then its 5xx ratio). Any failure restores 100% to the previous colour.
+* **Cutover** moves 10% -> 50% -> 100%, running `deploy/scripts/monitor.sh` after each step (calls pinned to the new colour, then its 5xx ratio, the public API's p90 latency and failed wires). Any failure restores 100% to the previous colour.
 * **Rollback** workflow: `switch` sends 100% to a colour that is still deployed; `retire` removes an idle colour.
 
 ## HA / DR proof (run and keep the output)

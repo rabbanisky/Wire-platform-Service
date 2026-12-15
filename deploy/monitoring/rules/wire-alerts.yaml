@@ -56,34 +56,6 @@ groups:
           impact: "Wires may be delayed or refused"
           investigation: "Read the component label, then the service logs"
           runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirecomponentdown"
-  - name: wire-requests
-    interval: 60s
-    rules:
-      - alert: WireHigh5xx
-        expr: |-
-          (sum by (region) (rate(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[5m]))
-            / sum by (region) (rate(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[5m])) > 0.02)
-          and sum by (region) (increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[5m])) >= 10
-        for: 300s
-        labels: { severity: critical }
-        annotations:
-          summary: "Public API 5xx ratio above 2 percent"
-          description: "Measured on the public service only, with at least 10 requests in the window."
-          impact: "Users see errors"
-          investigation: "Compare with component health and recent releases"
-          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirehigh5xx"
-      - alert: WireHighLatency
-        expr: |-
-          histogram_quantile(0.99, sum by (le, region) (rate(http_server_requests_seconds_bucket{service="user-wire-transaction",uri!~"/actuator.*"}[5m]))) > 1
-          and sum by (region) (increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[5m])) >= 10
-        for: 600s
-        labels: { severity: warning }
-        annotations:
-          summary: "Public API p99 latency above 1 second"
-          description: "Measured on the public service only, with at least 10 requests in the window."
-          impact: "Users wait; App 2 calls may time out"
-          investigation: "Check downstream health and database"
-          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirehighlatency"
   - name: wire-processing
     interval: 60s
     rules:
@@ -175,6 +147,160 @@ groups:
           impact: "Analytics data is stale"
           investigation: "Check the subscription and the BigQuery table"
           runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirebigquerybacklog"
+  - name: wire-slo-burn
+    interval: 60s
+    rules:
+      - alert: WireSLOAvailabilityBurn
+        expr: |-
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[1h])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[1h])) > 0.0144)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[5m])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[5m])) > 0.0144)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[1h])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[1h])) or vector(0)) >= 2))
+          or
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[6h])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[6h])) > 0.006)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[30m])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[30m])) > 0.006)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[6h])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[6h])) or vector(0)) >= 2))
+        for: 120s
+        labels: { severity: critical }
+        annotations:
+          summary: "Availability error budget is burning fast"
+          description: "Burn rate above 14.4 over 1 h and 5 min, or above 6 over 6 h and 30 min."
+          impact: "Requests fail for users"
+          investigation: "Open the SLO dashboard, then the runbook"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wiresloavailabilityburn"
+      - alert: WireSLOReadLatencyBurn
+        expr: |-
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[1h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[1h])) > 0.144)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[5m])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[5m]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[5m])) > 0.144)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[1h])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[1h]))) >= 2))
+          or
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[6h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[6h])) > 0.06)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[30m])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[30m]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[30m])) > 0.06)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[6h])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[6h]))) >= 2))
+        for: 120s
+        labels: { severity: warning }
+        annotations:
+          summary: "ReadLatency error budget is burning fast"
+          description: "Burn rate above 14.4 over 1 h and 5 min, or above 6 over 6 h and 30 min."
+          impact: "Reading wires is slow"
+          investigation: "Open the SLO dashboard, then the runbook"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wiresloreadlatencyburn"
+      - alert: WireSLOSubmitLatencyBurn
+        expr: |-
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[1h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[1h])) > 0.72)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[5m])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[5m]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[5m])) > 0.72)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[1h])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[1h]))) >= 2))
+          or
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[6h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) > 0.3)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[30m])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[30m]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[30m])) > 0.3)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[6h]))) >= 2))
+          or
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[1h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[1h])) > 0.144)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[5m])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[5m]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[5m])) > 0.144)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[1h])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[1h]))) >= 2))
+          or
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[6h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) > 0.06)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[30m])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[30m]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[30m])) > 0.06)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[6h]))) >= 2))
+        for: 120s
+        labels: { severity: warning }
+        annotations:
+          summary: "SubmitLatency error budget is burning fast"
+          description: "Burn rate above 14.4 over 1 h and 5 min, or above 6 over 6 h and 30 min."
+          impact: "Sending a wire is slow"
+          investigation: "Open the SLO dashboard, then the runbook"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wireslosubmitlatencyburn"
+      - alert: WireSLOCompletionBurn
+        expr: |-
+          (((sum(increase(wire_completion_seconds_count[1h])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[1h]))) / sum(increase(wire_completion_seconds_count[1h])) > 0.0144)
+          and ((sum(increase(wire_completion_seconds_count[5m])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[5m]))) / sum(increase(wire_completion_seconds_count[5m])) > 0.0144)
+          and (sum(increase(wire_completion_seconds_count[1h])) >= 10)
+          and ((sum(increase(wire_completion_seconds_count[1h])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[1h]))) >= 2))
+          or
+          (((sum(increase(wire_completion_seconds_count[6h])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[6h]))) / sum(increase(wire_completion_seconds_count[6h])) > 0.006)
+          and ((sum(increase(wire_completion_seconds_count[30m])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[30m]))) / sum(increase(wire_completion_seconds_count[30m])) > 0.006)
+          and (sum(increase(wire_completion_seconds_count[6h])) >= 10)
+          and ((sum(increase(wire_completion_seconds_count[6h])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[6h]))) >= 2))
+        for: 120s
+        labels: { severity: critical }
+        annotations:
+          summary: "Completion error budget is burning fast"
+          description: "Burn rate above 14.4 over 1 h and 5 min, or above 6 over 6 h and 30 min."
+          impact: "Wires fail or take too long to reach a final status"
+          investigation: "Open the SLO dashboard, then the runbook"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wireslocompletionburn"
+  # Queries over more than 25 hours must run at most every 5 minutes and cannot use a waiting period.
+  - name: wire-slo-budget
+    interval: 300s
+    rules:
+      - alert: WireSLOAvailabilityBudget
+        expr: |-
+          ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[3d])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[3d])) > 0.001)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[6h])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[6h])) > 0.001)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*"}[3d])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",uri!~"/actuator.*",status=~"5.."}[3d])) or vector(0)) >= 2)
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: "Availability error budget will not last the period"
+          description: "Burn rate above 1 over 3 days and 6 hours."
+          impact: "At this rate the 30-day target is missed"
+          investigation: "Open the SLO dashboard and plan reliability work"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wiresloavailabilitybudget"
+      - alert: WireSLOReadLatencyBudget
+        expr: |-
+          ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[3d])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[3d]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[3d])) > 0.01)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[6h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[6h])) > 0.01)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[3d])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*"}[3d])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri=~"/api/v1/wires.*",le="0.3"}[3d]))) >= 2)
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: "ReadLatency error budget will not last the period"
+          description: "Burn rate above 1 over 3 days and 6 hours."
+          impact: "At this rate the 30-day target is missed"
+          investigation: "Open the SLO dashboard and plan reliability work"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wiresloreadlatencybudget"
+      - alert: WireSLOSubmitLatencyBudget
+        expr: |-
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[3d])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[3d]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[3d])) > 0.05)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[6h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) > 0.05)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[3d])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[3d])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le="0.3"}[3d]))) >= 2))
+          or
+          (((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[3d])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[3d]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[3d])) > 0.01)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[6h]))) / sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[6h])) > 0.01)
+          and (sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[3d])) >= 10)
+          and ((sum(increase(http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires"}[3d])) - sum(increase(http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",le=~"1|1[.]0"}[3d]))) >= 2))
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: "SubmitLatency error budget will not last the period"
+          description: "Burn rate above 1 over 3 days and 6 hours."
+          impact: "At this rate the 30-day target is missed"
+          investigation: "Open the SLO dashboard and plan reliability work"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wireslosubmitlatencybudget"
+      - alert: WireSLOCompletionBudget
+        expr: |-
+          ((sum(increase(wire_completion_seconds_count[3d])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[3d]))) / sum(increase(wire_completion_seconds_count[3d])) > 0.001)
+          and ((sum(increase(wire_completion_seconds_count[6h])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[6h]))) / sum(increase(wire_completion_seconds_count[6h])) > 0.001)
+          and (sum(increase(wire_completion_seconds_count[3d])) >= 10)
+          and ((sum(increase(wire_completion_seconds_count[3d])) - sum(increase(wire_completion_seconds_bucket{outcome!="FAILED",le=~"300|300[.]0"}[3d]))) >= 2)
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: "Completion error budget will not last the period"
+          description: "Burn rate above 1 over 3 days and 6 hours."
+          impact: "At this rate the 30-day target is missed"
+          investigation: "Open the SLO dashboard and plan reliability work"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wireslocompletionbudget"
   - name: wire-containers
     interval: 60s
     rules:

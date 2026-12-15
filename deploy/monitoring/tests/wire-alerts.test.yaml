@@ -65,22 +65,68 @@ tests:
         exp_alerts:
           - exp_labels: { severity: critical, component: mongo, service: transaction-clearance, region: us-east1 }
 
-  - name: 5xx above 2 percent with enough traffic
+  - name: failing requests burn the availability budget
     interval: 1m
     input_series:
-      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",region="us-east1",uri="/api/v1/wires",status="200"}', values: '0+90x30' }
-      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",region="us-east1",uri="/api/v1/wires",status="500"}', values: '0+10x30' }
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200"}', values: '0+90x90' }
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="500"}', values: '0+10x90' }
     alert_rule_test:
-      - eval_time: 15m
-        alertname: WireHigh5xx
-        exp_alerts: [{ exp_labels: { severity: critical, region: us-east1 } }]
+      - { eval_time: 70m, alertname: WireSLOAvailabilityBurn, exp_alerts: [{ exp_labels: { severity: critical } }] }
 
   - name: one failed request in an idle period does not page
     interval: 1m
     input_series:
-      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",region="us-east1",uri="/api/v1/wires",status="500"}', values: '0x10 1x20' }
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200"}', values: '0+1x90' }
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="500"}', values: '0x40 1x50' }
     alert_rule_test:
-      - { eval_time: 16m, alertname: WireHigh5xx, exp_alerts: [] }
+      - { eval_time: 70m, alertname: WireSLOAvailabilityBurn, exp_alerts: [] }
+
+  - name: a healthy service burns nothing
+    interval: 1m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200"}', values: '0+90x90' }
+      - { series: 'http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200",le="0.3"}', values: '0+90x90' }
+    alert_rule_test:
+      - { eval_time: 70m, alertname: WireSLOAvailabilityBurn, exp_alerts: [] }
+      - { eval_time: 70m, alertname: WireSLOReadLatencyBurn, exp_alerts: [] }
+
+  - name: slow reads burn the read latency budget
+    interval: 1m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200"}', values: '0+20x90' }
+      - { series: 'http_server_requests_seconds_bucket{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200",le="0.3"}', values: '0+10x90' }
+    alert_rule_test:
+      - { eval_time: 70m, alertname: WireSLOReadLatencyBurn, exp_alerts: [{ exp_labels: { severity: warning } }] }
+
+  - name: submits over 1 s burn even while most are under 300 ms
+    interval: 1m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="POST",uri="/api/v1/wires",status="200"}', values: '0+100x90' }
+      - { series: 'http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",status="200",le="0.3"}', values: '0+80x90' }
+      - { series: 'http_server_requests_seconds_bucket{service="user-wire-transaction",method="POST",uri="/api/v1/wires",status="200",le="1"}', values: '0+80x90' }
+    alert_rule_test:
+      - { eval_time: 70m, alertname: WireSLOSubmitLatencyBurn, exp_alerts: [{ exp_labels: { severity: warning } }] }
+
+  - name: failed and late wires burn the completion budget
+    interval: 1m
+    input_series:
+      - { series: 'wire_completion_seconds_count{outcome="SETTLED"}', values: '0+9x90' }
+      - { series: 'wire_completion_seconds_count{outcome="FAILED"}', values: '0+1x90' }
+      - { series: 'wire_completion_seconds_bucket{outcome="SETTLED",le="300"}', values: '0+9x90' }
+      - { series: 'wire_completion_seconds_bucket{outcome="FAILED",le="300"}', values: '0+1x90' }
+    alert_rule_test:
+      - { eval_time: 70m, alertname: WireSLOCompletionBurn, exp_alerts: [{ exp_labels: { severity: critical } }] }
+
+  - name: a slow leak over days raises a ticket, not a page
+    interval: 30m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="200"}', values: '0+998x160' }
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",method="GET",uri="/api/v1/wires",status="500"}', values: '0+2x160' }
+    alert_rule_test:
+      - eval_time: 75h
+        alertname: WireSLOAvailabilityBudget
+        exp_alerts: [{ exp_labels: { severity: warning } }]
+      - { eval_time: 75h, alertname: WireSLOAvailabilityBurn, exp_alerts: [] }
 
   - name: waiting retries and a pod restarting repeatedly
     interval: 1m

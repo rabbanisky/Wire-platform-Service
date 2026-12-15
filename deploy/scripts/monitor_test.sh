@@ -6,6 +6,11 @@ cat >"$STUB/curl" <<'STUBEOF'
 #!/usr/bin/env bash
 args="$*"
 if [[ "$args" == *api/v1/query* ]]; then
+  # one stand-in value per query: the 5xx ratio (RATIO), latency (P90) and failed wires (FAILED)
+  case "$args" in
+    *histogram_quantile*) RATIO="${P90-0.1}" ;;
+    *wire_user_submissions_total*) RATIO="${FAILED-0}" ;;
+  esac
   if [ -z "${RATIO:-}" ]; then echo '{"status":"success","data":{"resultType":"vector","result":[]}}'
   else echo "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1,\"$RATIO\"]}]}}"; fi
   exit 0
@@ -31,5 +36,9 @@ run "no error metrics rolls back" 1 "" ""
 run "unusable ratio rolls back" 1 NaN ""
 run "failing application call rolls back" 1 0 /api/v1/customers
 run "healthy again" 0 0.01 ""
+P90=2.5 run "slow public API rolls back" 1 0 ""
+P90="" run "no latency data rolls back" 1 0 ""
+FAILED=1 run "a failed wire rolls back" 1 0 ""
+FAILED="" run "no failed-wire data rolls back" 1 0 ""
 if grep -qv 'x-wire-track: green' "$STUB_LOG"; then echo "FAIL probes are not all pinned to the new colour"; failures=$((failures + 1)); else echo "PASS probes are pinned to the new colour"; fi
 exit $((failures > 0))

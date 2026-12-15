@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Checks the alert rules.   check_rules.py <path to promtool>
+"""Checks the alert rules and dashboards.   check_rules.py <path to promtool>
 
 1. Every alert says what it means and points at a runbook section that exists.
 2. promtool accepts the rules, and the behaviour tests in tests/ pass.
+3. Every dashboard in deploy/grafana/ is JSON with its own uid, and promtool can parse every query in it.
 """
+import json
 import pathlib
 import re
 import shutil
@@ -51,4 +53,22 @@ with tempfile.TemporaryDirectory() as tmp:
     (work / "tests").mkdir()
     (work / "rules/wire-alerts.yaml").write_text(yaml.safe_dump(rules), encoding="utf-8")
     shutil.copy(monitoring / "tests/wire-alerts.test.yaml", work / "tests")
-    sys.exit(subprocess.run([promtool, "test", "rules", "wire-alerts.test.yaml"], cwd=work / "tests").returncode)
+    subprocess.run([promtool, "test", "rules", "wire-alerts.test.yaml"], cwd=work / "tests", check=True)
+
+# Grafana variables are replaced by sample values, then the queries are checked as if they were recording rules.
+uids, queries = [], []
+for path in sorted((root / "deploy/grafana").glob("*.json")):
+    board = json.loads(path.read_text(encoding="utf-8"))
+    uids.append(board["uid"])
+    for panel in board["panels"]:
+        for target in panel.get("targets", []):
+            expr = target.get("expr") or target["promQLQuery"]["expr"]
+            queries.append({"record": f"dashboard_query_{len(queries)}",
+                            "expr": expr.replace("$service", "user-wire-transaction")})
+if len(set(uids)) != len(uids):
+    sys.exit("two dashboards share a uid")
+with tempfile.TemporaryDirectory() as tmp:
+    file = pathlib.Path(tmp) / "dashboards.yaml"
+    file.write_text(yaml.safe_dump({"groups": [{"name": "dashboards", "rules": queries}]}), encoding="utf-8")
+    subprocess.run([promtool, "check", "rules", str(file)], check=True)
+print(f"{len(uids)} dashboards, {len(queries)} queries: OK")

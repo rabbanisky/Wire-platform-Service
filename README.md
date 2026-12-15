@@ -189,7 +189,8 @@ min by (service, cluster, component) (wire_health_up)
 - Grafana Kubernetes view: `wire-east` only (no spare CPU on `wire-central`).
 - Alerts: created by Terraform and sent by email ([alerting](docs/ALERTING-STRATEGY.md), [runbooks](docs/RUNBOOKS.md)).
 - Logs: one JSON object per line with severity, request id and event name ([log fields](docs/OBSERVABILITY-ARCHITECTURE.md)).
-- Dashboard: [`deploy/grafana/`](deploy/grafana/), imported manually.
+- Six dashboards in [`deploy/grafana/`](deploy/grafana/), imported manually.
+- Targets and error budgets: [SLOs](docs/SLO-ERROR-BUDGETS.md), [SRE strategy](docs/SRE-STRATEGY.md).
 
 ## High availability and disaster recovery
 
@@ -214,7 +215,7 @@ flowchart LR
     T([Manual start]) --> CI["Build · Test"] --> SC["Scan · Sign"] --> ST["Stage idle colour<br/>smoke test"]
     ST --> AP["Approval step"] --> TR["10 % → 50 % → 100 %"]
     TR -->|healthy| OK([Old colour to 0])
-    TR -->|failed calls or 5xx above 5 %| RB([Roll back])
+    TR -->|failed calls, 5xx, slowness or failed wires| RB([Roll back])
 ```
 
 - Test a colour before it takes traffic: header `x-wire-track: blue|green`.

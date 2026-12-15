@@ -38,8 +38,10 @@ wait for the email, then delete the policy. A configured channel is not proof th
 | WireServiceAbsent | critical | A service sends no health data from a region for 5 minutes |
 | WireTargetDown | warning | A pod cannot be scraped for 5 minutes |
 | WireComponentDown | critical | A dependency check is down for 2 minutes |
-| WireHigh5xx | critical | Public 5xx ratio above 2 % (10+ requests) for 5 minutes |
-| WireHighLatency | warning | Public p99 above 1 s (10+ requests) for 10 minutes |
+| WireSLOAvailabilityBurn | critical | Public 5xx are using the error budget fast |
+| WireSLOReadLatencyBurn, WireSLOSubmitLatencyBurn | warning | Slow requests are using the budget fast |
+| WireSLOCompletionBurn | critical | Failed or late wires are using the budget fast |
+| WireSLO…Budget (four) | warning | A slow leak over 3 days that would miss the target |
 | WireFailedWires | critical | A wire ended as FAILED in the last 15 minutes |
 | WireOutboxBacklog | warning | Wires waiting for retry for 2 minutes |
 | WireStuckWire | critical | A wire without a final status for over 5 minutes |
@@ -53,7 +55,8 @@ wait for the email, then delete the policy. A configured channel is not proof th
 
 ## Limits
 
-- Thresholds are first proposals; no SLO or burn-rate alerts yet.
+- Thresholds are first proposals. The burn-rate alerts and their minimum counts are explained in
+  [SLO-ERROR-BUDGETS.md](SLO-ERROR-BUDGETS.md).
 - `WireServiceAbsent` lists each service and region; add an entry when either changes.
 - A Pub/Sub outage shows as `WireComponentDown` with `component="publish"`, and only once an event is waiting to be
   sent. The `sink` component still always reports UP.
