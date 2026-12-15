@@ -79,7 +79,7 @@ not). A person does:
 4. Import and start managing it: set the repository variable `GCP_MANAGE_EXISTING_PROJECT` to `true` and make sure the secret
    `GCP_BILLING_ACCOUNT` holds the project's real billing account. Run **Infra** with `apply` **unticked** first. The `import`
    block in `project.tf` imports the project during plan, and the plan lists what would change. Expect an in-place update of
-   name, labels and the two create-time settings (`auto_create_network`, `deletion_policy`) that the API does not return;
+   name, labels and `deletion_policy` (`auto_create_network` is ignored after creation, so the existing `default` network is never deleted as a side effect);
    **stop if the plan wants to replace or destroy the project**: the workflow also refuses any plan that deletes or replaces a
    `google_project` or `google_folder` (step "Refuse a plan that deletes or replaces ..."). Then run it again with `apply` ticked.
    Afterwards the import block does nothing and may be removed.
