@@ -82,7 +82,7 @@ an IP allowlist and without self-hosted runners.
 | Bad release | push a build whose `/actuator/health/readiness` fails | Stage smoke test fails, nothing reaches users; or monitor fails during cutover and traffic returns to the old colour |
 
 ## Known limits of this POC
-* IAP and Cloud Armor are not configured; the app trusts `X-Goog-Authenticated-User-Email` only if IAP is added in front, otherwise users appear as `local-user`.
+* Sign-in: the public API uses Google sign-in once `AUTH_GOOGLE_CLIENT_ID` is set (see [SECURITY.md](SECURITY.md)); until then it is deployed open and users appear as `local-user`. The `X-Goog-Authenticated-User-Email` header is no longer read. Cloud Armor and a TLS policy exist in the project but not in Terraform.
 * Not verified against live GCP yet: the DNS-endpoint flags and Terraform fields, and the `networking.gke.io/certmap` annotation on the multi-cluster Gateway class. Review the first `terraform plan` and Gateway status.
 * MongoDB traffic is not TLS-encrypted inside the VPC (keyfile auth + NetworkPolicy + firewall only).
 * Terraform state contains the generated secrets: keep the state bucket private (it has versioning on).

@@ -92,11 +92,26 @@ jobs:
           OUT="$(bash deploy/scripts/pick-color.sh)" # stops the release unless the live colour is certain
           echo "$OUT" | tee -a "$GITHUB_OUTPUT"
       - name: Deploy idle colour to both clusters (no traffic)
+        env:
+          AUTH_GOOGLE_CLIENT_ID: ${{ vars.AUTH_GOOGLE_CLIENT_ID }}
+          AUTH_USERS: ${{ secrets.AUTH_USERS }}
+          AUTH_ANALYSTS: ${{ secrets.AUTH_ANALYSTS }}
+          AUTH_ADMINS: ${{ secrets.AUTH_ADMINS }}
+          DEPLOYER_SA: ${{ vars.DEPLOYER_SA }}
         run: bash deploy/scripts/deploy.sh "${{ steps.pick.outputs.color }}" "${{ github.sha }}"
       - name: First release only - open the Gateway with the new colour
         if: steps.pick.outputs.active == 'none'
         run: bash deploy/scripts/traffic.sh 100 0
+      - name: Sign-in token for the smoke test
+        id: idt
+        uses: ./.github/actions/wire-id-token
+        with:
+          client-id: ${{ vars.AUTH_GOOGLE_CLIENT_ID }}
+          provider: ${{ vars.WIF_PROVIDER }}
+          service-account: ${{ vars.DEPLOYER_SA }}
       - name: Smoke test the staged colour through the Gateway (pinned by header)
+        env:
+          E2E_TOKEN: ${{ steps.idt.outputs.token }}
         run: |
           URL="https://$APP_HOST"
           # First release: the Gateway needs ~10 min and the managed certificate can take up to ~45 min after DNS is in place.
@@ -125,8 +140,16 @@ jobs:
           service_account: ${{ vars.DEPLOYER_SA }}
       - uses: google-github-actions/setup-gcloud@v2
         with: { install_components: "kubectl,gke-gcloud-auth-plugin" }
+      - name: Sign-in token for the monitor
+        id: idt
+        uses: ./.github/actions/wire-id-token
+        with:
+          client-id: ${{ vars.AUTH_GOOGLE_CLIENT_ID }}
+          provider: ${{ vars.WIF_PROVIDER }}
+          service-account: ${{ vars.DEPLOYER_SA }}
       - name: Progressive shift 10% -> 50% -> 100% with monitoring
         env:
+          WIRE_ID_TOKEN: ${{ steps.idt.outputs.token }}
           NEW: ${{ needs.stage.outputs.color }}
           OLD: ${{ needs.stage.outputs.active }}
         run: |

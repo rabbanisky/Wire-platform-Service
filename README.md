@@ -5,7 +5,7 @@
 **Accepts wire transfers, checks them twice, records the outcome and streams it to analytics.** Four services, two regions, one global endpoint.
 
 > [!IMPORTANT]
-> Proof of concept. `SETTLED` means **approved and recorded**, not money moved. No bank or payment network is connected. No user sign-in yet.
+> Proof of concept. `SETTLED` means **approved and recorded**, not money moved. No bank or payment network is connected. Google sign-in with roles is built and is off until configured ([SECURITY.md](docs/SECURITY.md)).
 
 ## Contents
 
@@ -250,7 +250,7 @@ gcloud container clusters get-credentials wire-east    --region us-east1    --dn
 |:---:|---|---|
 | 🔴 High | Held wires have no approve or reject path | Analyst workflow |
 | 🔴 High | No funds movement | Settlement system integration |
-| 🔴 High | No sign-in; submitter recorded as `local-user` | Add authentication |
+| 🔴 High | Sign-in is off until a Google client ID and the email lists are configured | Follow [SECURITY.md](docs/SECURITY.md) |
 | 🟠 Medium | Off-hours rule trusts user-entered time | Use system clock? |
 | 🟠 Medium | No currency conversion | Restrict or convert |
 | 🟠 Medium | Declines and holds absent from BigQuery | Reporting source |

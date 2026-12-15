@@ -13,9 +13,17 @@
       <p class="sub">Your wire is saved first, then checked for risk and settled. You can follow it below.</p>
     </div>
     <p id="link" class="link" role="status">Checking connection…</p>
+    <p id="who" class="who" hidden><span id="who-name"></span> <button type="button" id="signout" class="quiet">Sign out</button></p>
   </header>
 
-  <main class="layout">
+  <section id="signin" class="panel signin" hidden aria-labelledby="signin-h">
+    <h2 id="signin-h">Sign in</h2>
+    <p>Sign in with your Google account to send wires and follow them.</p>
+    <div id="gsi"></div>
+    <p id="signin-error" class="error" role="alert" hidden></p>
+  </section>
+
+  <main class="layout" id="app" hidden>
     <section class="panel" aria-labelledby="new-h">
       <h2 id="new-h">New wire</h2>
 
@@ -87,6 +95,7 @@
     </div>
   </section>
 
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,26 @@
+name: Sign-in token for the release checks
+description: >
+  A Google ID token for the deployer service account, accepted by the signed-in public API. Empty when no Google client ID
+  is configured, which is when the API is still open.
+inputs:
+  client-id: { description: Google OAuth client ID (the token audience), required: false, default: "" }
+  provider: { description: Workload identity provider, required: true }
+  service-account: { description: Deployer service account, required: true }
+outputs:
+  token:
+    description: The ID token (masked in logs)
+    value: ${{ steps.idt.outputs.id_token }}
+runs:
+  using: composite
+  steps:
+    - id: idt
+      if: inputs.client-id != ''
+      uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: ${{ inputs.provider }}
+        service_account: ${{ inputs.service-account }}
+        token_format: id_token
+        id_token_audience: ${{ inputs.client-id }}
+        id_token_include_email: true
+        create_credentials_file: false
+        export_environment_variables: false

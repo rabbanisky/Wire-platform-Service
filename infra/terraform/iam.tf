@@ -47,6 +47,13 @@ resource "google_service_account_iam_member" "terraform_wif" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.ref/refs/heads/main"
 }
 
+# The release checks call the signed-in public API as the deployer, with a Google ID token minted for it.
+resource "google_service_account_iam_member" "deployer_id_token" {
+  service_account_id = google_service_account.deployer.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}"
+}
+
 resource "google_project_iam_member" "deployer" {
   for_each = toset([
     "roles/container.developer", "roles/container.clusterViewer", "roles/artifactregistry.writer", "roles/secretmanager.secretAccessor",

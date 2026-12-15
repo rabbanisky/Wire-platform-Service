@@ -46,5 +46,11 @@ WIRE=PENDING_RETRY run "a new wire left pending rolls back" 1 0 ""
 WIRE="" run "no answer to a new wire rolls back" 1 0 ""
 run "healthy colour submits a new wire" 0 0 ""
 if grep -q '"transaction_id":"SMOKE-' "$STUB_LOG"; then echo "PASS a wire with a new SMOKE- id was submitted"; else echo "FAIL no new wire was submitted"; failures=$((failures + 1)); fi
+# the token goes on every call to the application when it is set, and nowhere when it is not
+: >"$STUB_LOG"; PATH="$STUB:$PATH" WIRE_ID_TOKEN=tok-123 RATIO=0 bash "$HERE/monitor.sh" https://app.example 1 green >"$STUB/out" 2>&1
+if [ "$(grep -c 'Authorization: Bearer tok-123' "$STUB_LOG")" = "$(wc -l <"$STUB_LOG")" ] && [ -s "$STUB_LOG" ] && ! grep -q 'tok-123' "$STUB/out"; then
+  echo "PASS the sign-in token is sent on every call and never printed"; else echo "FAIL sign-in token handling"; failures=$((failures + 1)); fi
+: >"$STUB_LOG"; PATH="$STUB:$PATH" RATIO=0 bash "$HERE/monitor.sh" https://app.example 1 green >"$STUB/out" 2>&1
+if grep -q 'Authorization' "$STUB_LOG"; then echo "FAIL a header was sent without a token"; failures=$((failures + 1)); else echo "PASS no header without a token"; fi
 if grep -qv 'x-wire-track: green' "$STUB_LOG"; then echo "FAIL probes are not all pinned to the new colour"; failures=$((failures + 1)); else echo "PASS probes are pinned to the new colour"; fi
 exit $((failures > 0))

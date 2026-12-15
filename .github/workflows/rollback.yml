@@ -33,8 +33,17 @@ jobs:
           service_account: ${{ vars.DEPLOYER_SA }}
       - uses: google-github-actions/setup-gcloud@v2
         with: { install_components: "kubectl,gke-gcloud-auth-plugin" }
+      - name: Sign-in token for the monitor
+        id: idt
+        uses: ./.github/actions/wire-id-token
+        with:
+          client-id: ${{ vars.AUTH_GOOGLE_CLIENT_ID }}
+          provider: ${{ vars.WIF_PROVIDER }}
+          service-account: ${{ vars.DEPLOYER_SA }}
       - name: Switch traffic
         if: inputs.action == 'switch'
+        env:
+          WIRE_ID_TOKEN: ${{ steps.idt.outputs.token }}
         run: |
           source deploy/scripts/lib.sh; creds
           for s in "${SITES[@]}"; do
