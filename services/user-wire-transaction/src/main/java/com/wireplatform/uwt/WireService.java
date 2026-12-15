@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -57,6 +58,12 @@ public class WireService {
         this.registry = registry;
         this.clock = clock;
         this.region = region;
+        // Create every outcome counter at zero now: Managed Prometheus takes a new series' first value as its
+        // baseline, so a counter created by the first FAILED wire would still read 0 and no alert would fire.
+        for (String outcome : List.of(WireModels.SETTLED, WireModels.REJECTED, WireModels.HELD_FOR_REVIEW,
+                WireModels.DECLINED, WireModels.PENDING_RETRY, WireModels.FAILED)) {
+            registry.counter("wire.user.submissions", "outcome", outcome);
+        }
     }
 
     public record Created(Wire wire, boolean existing) {

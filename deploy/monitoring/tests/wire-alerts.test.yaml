@@ -1,0 +1,85 @@
+# promtool test rules: each case states which alerts fire for a given set of series.
+rule_files: [../rules/wire-alerts.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: a FAILED wire alerts, the zero series before it does not
+    interval: 1m
+    input_series:
+      - { series: 'wire_user_submissions_total{outcome="FAILED",region="us-central1"}', values: '0x20 1x10' }
+    alert_rule_test:
+      - { eval_time: 15m, alertname: WireFailedWires, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: WireFailedWires
+        exp_alerts: [{ exp_labels: { severity: critical, region: us-central1 } }]
+
+  - name: no publisher leader, including when the series vanishes altogether
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WireNoPublisherLeader
+        exp_alerts: [{ exp_labels: { severity: critical } }]
+
+  - name: one leader is healthy
+    interval: 1m
+    input_series:
+      - { series: 'wire_publisher_is_leader{region="us-central1"}', values: '1x20' }
+      - { series: 'wire_publisher_is_leader{region="us-east1"}', values: '0x20' }
+    alert_rule_test:
+      - { eval_time: 10m, alertname: WireNoPublisherLeader, exp_alerts: [] }
+
+  - name: a whole cluster stops reporting
+    interval: 1m
+    input_series:
+      - { series: 'up{job="wire-services",cluster="wire-central",pod="a"}', values: '1x20' }
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WireTelemetryMissing
+        exp_alerts: [{ exp_labels: { severity: critical, job: wire-services, cluster: wire-east } }]
+
+  - name: a service disappears from one region
+    interval: 1m
+    input_series:
+      - { series: 'wire_health_up{component="mongo",service="user-wire-transaction",region="us-central1"}', values: '1x20' }
+      - { series: 'wire_health_up{component="mongo",service="customer-verification",region="us-central1"}', values: '1x20' }
+      - { series: 'wire_health_up{component="mongo",service="transaction-clearance",region="us-central1"}', values: '1x20' }
+      - { series: 'wire_health_up{component="mongo",service="ledger-analytics-publisher",region="us-central1"}', values: '1x20' }
+      - { series: 'wire_health_up{component="mongo",service="user-wire-transaction",region="us-east1"}', values: '1x20' }
+      - { series: 'wire_health_up{component="mongo",service="customer-verification",region="us-east1"}', values: '1x20' }
+      - { series: 'wire_health_up{component="mongo",service="ledger-analytics-publisher",region="us-east1"}', values: '1x20' }
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WireServiceAbsent
+        exp_alerts:
+          - exp_labels: { severity: critical, component: mongo, service: transaction-clearance, region: us-east1 }
+
+  - name: 5xx above 2 percent with enough traffic
+    interval: 1m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",region="us-east1",uri="/api/v1/wires",status="200"}', values: '0+90x30' }
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",region="us-east1",uri="/api/v1/wires",status="500"}', values: '0+10x30' }
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: WireHigh5xx
+        exp_alerts: [{ exp_labels: { severity: critical, region: us-east1 } }]
+
+  - name: one failed request in an idle period does not page
+    interval: 1m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="user-wire-transaction",region="us-east1",uri="/api/v1/wires",status="500"}', values: '0x10 1x20' }
+    alert_rule_test:
+      - { eval_time: 16m, alertname: WireHigh5xx, exp_alerts: [] }
+
+  - name: waiting retries and a pod restarting repeatedly
+    interval: 1m
+    input_series:
+      - { series: 'wire_outbox_pending{region="us-central1"}', values: '3x20' }
+      - { series: 'kubernetes_io:container_restart_count{monitored_resource="k8s_container",namespace_name="wire",location="us-east1",pod_name="p",container_name="app"}', values: '0+1x20' }
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WireOutboxBacklog
+        exp_alerts: [{ exp_labels: { severity: warning, region: us-central1 } }]
+      - eval_time: 15m
+        alertname: WireContainerRestarts
+        exp_alerts: [{ exp_labels: { severity: warning, location: us-east1, pod_name: p, container_name: app } }]
