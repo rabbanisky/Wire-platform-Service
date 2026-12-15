@@ -62,6 +62,8 @@ an IP allowlist and without self-hosted runners.
    On the very first release the Gateway needs about 10 minutes and the managed certificate up to ~45 minutes, so the smoke test waits that long.
 
 ## Release, cutover, rollback
+* A release **stops before deploying** if the live route cannot be read, or if both or neither colour has traffic. For a split
+  left by an interrupted release, run **Rollback** `switch` to one colour first.
 * **Stage** deploys the idle colour to both clusters and runs the e2e suite through the Gateway, pinned to that colour with `x-wire-track`.
 * **Approve** is the `production` environment gate.
 * **Cutover** moves 10% -> 50% -> 100%, running `deploy/scripts/monitor.sh` after each step (calls pinned to the new colour, then its 5xx ratio). Any failure restores 100% to the previous colour.
