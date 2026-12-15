@@ -4,6 +4,12 @@
   let customers = [];
   let scenarios = [];
   let unconfirmed = null; // { body, id } of a send that got no success answer, so that a resend reuses its ID
+  let authEnabled = false;
+  let clientId = "";
+  let idToken = null; // Google ID token; kept for this tab only, never in a cookie or local storage
+  let started = false;
+  let googleReady = false;
+  const TOKEN_KEY = "wire_id_token";
 
   const money = (n, cur) => {
     try { return Number(n).toLocaleString("en-CA", { style: "currency", currency: cur || "CAD" }); }
@@ -20,11 +26,71 @@
     return node;
   }
 
-  async function api(path, options) {
-    const res = await fetch(path, options);
+  // ---------- sign-in (Google Identity Services; the server checks the token, this only carries it)
+  function tokenExpiry(t) {
+    try {
+      const payload = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+      return payload.exp * 1000;
+    } catch (_) { return 0; }
+  }
+  const tokenUsable = (t) => !!t && tokenExpiry(t) - Date.now() > 60000;
+
+  async function api(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    const res = await fetch(path, { ...options, headers });
     let body = null;
     try { body = await res.json(); } catch (_) { /* non-JSON */ }
+    if (authEnabled && res.status === 401) showSignIn("Your sign-in has expired. Sign in again.");
+    if (authEnabled && res.status === 403) showSignIn("This Google account is not allowed to use this service.");
     return { ok: res.ok, status: res.status, body };
+  }
+
+  function whenGoogleReady(fn) {
+    if (window.google && google.accounts && google.accounts.id) fn(); else setTimeout(() => whenGoogleReady(fn), 200);
+  }
+
+  function showSignIn(message) {
+    idToken = null;
+    sessionStorage.removeItem(TOKEN_KEY);
+    $("app").hidden = true;
+    $("who").hidden = true;
+    $("signin").hidden = false;
+    const e = $("signin-error");
+    e.textContent = message || "";
+    e.hidden = !message;
+    whenGoogleReady(() => {
+      if (googleReady) return;
+      google.accounts.id.initialize({ client_id: clientId, callback: onCredential, auto_select: false });
+      google.accounts.id.renderButton($("gsi"), { theme: "outline", size: "large", text: "signin_with" });
+      googleReady = true;
+    });
+  }
+
+  function onCredential(response) {
+    idToken = response.credential;
+    sessionStorage.setItem(TOKEN_KEY, idToken);
+    $("signin").hidden = true;
+    startApp();
+  }
+
+  function signOut() {
+    if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
+    showSignIn("");
+  }
+
+  async function boot() {
+    let cfg = { enabled: false };
+    try {
+      const r = await fetch("/api/v1/auth/config");
+      if (r.ok) cfg = await r.json();
+    } catch (_) { /* the page shows its own errors below */ }
+    authEnabled = !!cfg.enabled;
+    clientId = cfg.client_id || "";
+    if (!authEnabled) { startApp(); return; }
+    const saved = sessionStorage.getItem(TOKEN_KEY);
+    if (tokenUsable(saved)) { idToken = saved; startApp(); return; }
+    showSignIn("");
   }
 
   function localOffset() {
@@ -94,6 +160,10 @@
 
   // ---------- list
   async function refreshList() {
+    if (authEnabled && !tokenUsable(idToken)) {
+      if (idToken) showSignIn("Your sign-in has expired. Sign in again.");
+      return;
+    }
     const r = await api("/api/v1/wires?limit=50");
     const body = $("wires");
     body.replaceChildren();
@@ -122,7 +192,7 @@
   // ---------- form
   function showCustomer() {
     const c = customers.find((x) => x.customer_id === $("customer").value);
-    $("customer-meta").textContent = c ? `${c.address} · SIN ${c.sin_masked} · wire limit ${money(c.wire_limit, "CAD")}` : "";
+    $("customer-meta").textContent = c && c.address ? `${c.address} · SIN ${c.sin_masked} · wire limit ${money(c.wire_limit, "CAD")}` : "";
   }
 
   function fillFromScenario() {
@@ -189,7 +259,17 @@
     }
   }
 
-  async function init() {
+  async function startApp() {
+    $("app").hidden = false;
+    if (authEnabled) {
+      const me = await api("/api/v1/me");
+      if (me.ok && me.body) {
+        $("who-name").textContent = `${me.body.email} · ${me.body.roles.join(", ")}`;
+        $("who").hidden = false;
+      }
+    }
+    if (started) { refreshList(); return; }
+    started = true;
     $("offset").value = localOffset();
     $("when").value = nowLocalInput();
     const [c, s] = await Promise.all([api("/api/v1/customers"), api("/api/v1/scenarios")]);
@@ -214,5 +294,6 @@
   $("scenario").addEventListener("change", fillFromScenario);
   $("wire-form").addEventListener("submit", send);
   $("refresh").addEventListener("click", refreshList);
-  init();
+  $("signout").addEventListener("click", signOut);
+  boot();
 })();

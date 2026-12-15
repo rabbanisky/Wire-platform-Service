@@ -88,8 +88,8 @@ public class WireCommonAutoConfiguration {
     }
 
     @Bean
-    FilterRegistrationBean<SecurityHeadersFilter> securityHeadersFilter() {
-        FilterRegistrationBean<SecurityHeadersFilter> reg = new FilterRegistrationBean<>(new SecurityHeadersFilter());
+    FilterRegistrationBean<SecurityHeadersFilter> securityHeadersFilter(@Value("${wire.security.csp:}") String csp) {
+        FilterRegistrationBean<SecurityHeadersFilter> reg = new FilterRegistrationBean<>(new SecurityHeadersFilter(csp));
         reg.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
         return reg;
     }

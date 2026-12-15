@@ -38,6 +38,8 @@ class WireJourneyE2EIT {
     private static String base;
     /** Pins every request to one colour through the Gateway (x-wire-track), used to smoke-test before cutover. */
     private static String track;
+    /** Google ID token for the signed-in public API (release pipeline); null when the API is open (local runs). */
+    private static String token;
     private static final String NEW_ID = "SMOKE-" + UUID.randomUUID();
 
     /** Expected final outcome per scenario, identical to the Python platform. Order matters for structuring. */
@@ -64,6 +66,8 @@ class WireJourneyE2EIT {
         base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         String t = System.getProperty("e2e.track", System.getenv("E2E_TRACK"));
         track = t == null || t.isBlank() ? null : t;
+        String id = System.getProperty("e2e.token", System.getenv("E2E_TOKEN"));
+        token = id == null || id.isBlank() ? null : id;
     }
 
     @Test
@@ -166,6 +170,7 @@ class WireJourneyE2EIT {
     }
 
     private static HttpRequest.Builder pin(HttpRequest.Builder b) {
-        return track == null ? b : b.header("x-wire-track", track);
+        HttpRequest.Builder pinned = track == null ? b : b.header("x-wire-track", track);
+        return token == null ? pinned : pinned.header("Authorization", "Bearer " + token);
     }
 }

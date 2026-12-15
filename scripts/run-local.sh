@@ -14,7 +14,7 @@ export REGION="${REGION:-local}"
 SERVICES=(
   "transaction-clearance|8083|MONGO_DB=wire-clearance"
   "customer-verification|8082|MONGO_DB=wire-verification CLEARANCE_URL=http://localhost:8083"
-  "user-wire-transaction|8080|MONGO_DB=user-wire-transaction VERIFICATION_URL=http://localhost:8082"
+  "user-wire-transaction|8080|MONGO_DB=user-wire-transaction VERIFICATION_URL=http://localhost:8082 AUTH_ENABLED=false"
   "ledger-analytics-publisher|8084|MONGO_DB=wire-clearance LEDGER_SINK=${LEDGER_SINK:-log}"
 )
 

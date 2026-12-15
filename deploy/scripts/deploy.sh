@@ -17,6 +17,21 @@ render() { # svc port sa replicas max extra_env ingress_from
 }
 env_line() { printf '            - { name: %s, value: "%s" }\n' "$1" "$2"; }
 
+# Google sign-in on the public API (App 1). Turned on by AUTH_GOOGLE_CLIENT_ID; without it the API stays open, as before.
+# AUTH_USERS / AUTH_ANALYSTS / AUTH_ADMINS are comma-separated email addresses. The deployer service account is added as an
+# analyst: the release smoke test replays wires that were sent before sign-in existed, and only analysts can open those.
+AUTH_ENV="$(env_line AUTH_ENABLED false)"
+if [ -n "${AUTH_GOOGLE_CLIENT_ID:-}" ]; then
+  ANALYSTS="${AUTH_ANALYSTS:-}${DEPLOYER_SA:+,$DEPLOYER_SA}"
+  for v in "$AUTH_GOOGLE_CLIENT_ID" "${AUTH_USERS:-}" "$ANALYSTS" "${AUTH_ADMINS:-}"; do
+    [[ "$v" =~ ^[A-Za-z0-9@._+,-]*$ ]] || { echo "::error::an AUTH_* value has a character that is not allowed"; exit 1; }
+  done
+  AUTH_ENV="$(env_line AUTH_ENABLED true; env_line AUTH_GOOGLE_CLIENT_ID "$AUTH_GOOGLE_CLIENT_ID"; env_line AUTH_USERS "${AUTH_USERS:-}"
+              env_line AUTH_ANALYSTS "$ANALYSTS"; env_line AUTH_ADMINS "${AUTH_ADMINS:-}")"
+else
+  echo "::warning::AUTH_GOOGLE_CLIENT_ID is not set: the public API is deployed WITHOUT sign-in"
+fi
+
 for s in "${SITES[@]}"; do
   REGION="$(region_of "$s")"
   k "$s" apply -f "$DIR/k8s/00-base.yaml" >/dev/null
@@ -27,7 +42,7 @@ for s in "${SITES[@]}"; do
         - ipBlock: { cidr: 35.191.0.0/16 }'
   {
     render user-wire-transaction 8080 wire-app 1 1 \
-      "$(env_line MONGO_DB user-wire-transaction; env_line VERIFICATION_URL "http://customer-verification-$COLOR:8082")" \
+      "$(env_line MONGO_DB user-wire-transaction; env_line VERIFICATION_URL "http://customer-verification-$COLOR:8082"; echo "$AUTH_ENV")" \
       "$GFE
 $OTEL_IN"
     echo '---'
