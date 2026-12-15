@@ -1,6 +1,7 @@
 package com.wireplatform.clearance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wireplatform.clearance.ClearanceModels.TransactionIn;
 import com.wireplatform.clearance.ClearanceModels.VerificationIn;
@@ -19,6 +20,16 @@ class ClearanceDeciderTest {
 
     private static VerificationIn approve(int risk) {
         return new VerificationIn("APPROVE", BigDecimal.valueOf(risk), List.of());
+    }
+
+    @Test
+    void oversizedNumbersAreRefusedBeforeAnyArithmetic() {
+        var huge = new ClearanceModels.ClearRequest(txn("1e10000000"), approve(0), null);
+        assertThatThrownBy(() -> ClearanceDecider.validate(huge))
+                .isInstanceOf(ClearanceModels.PayloadException.class).hasMessageContaining("in range");
+        var hugeRisk = new ClearanceModels.ClearRequest(txn("1"),
+                new VerificationIn("APPROVE", new BigDecimal("1e10000000"), List.of()), null);
+        assertThatThrownBy(() -> ClearanceDecider.validate(hugeRisk)).isInstanceOf(ClearanceModels.PayloadException.class);
     }
 
     @Test

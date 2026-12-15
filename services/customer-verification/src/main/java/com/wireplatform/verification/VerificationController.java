@@ -1,5 +1,6 @@
 package com.wireplatform.verification;
 
+import com.wireplatform.common.validation.InputLimits;
 import com.wireplatform.verification.ClearanceClient.ClearanceUnavailable;
 import com.wireplatform.verification.Models.Customer;
 import com.wireplatform.verification.Models.DataUnavailableException;
@@ -167,6 +168,9 @@ public class VerificationController {
             if (c.customerId() == null || c.customerId().isBlank() || c.wireLimit() == null
                     || c.homeCountry() == null || c.homeCountry().isBlank()) {
                 throw new ValidationException("each customer needs customer_id, home_country and wire_limit");
+            }
+            if (!InputLimits.isBounded(c.wireLimit())) {
+                throw new ValidationException("wire_limit is out of range");
             }
         }
         customers.forEach(repo::upsertCustomer);

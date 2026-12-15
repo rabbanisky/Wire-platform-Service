@@ -1,6 +1,7 @@
 package com.wireplatform.uwt;
 
 import com.mongodb.MongoException;
+import com.wireplatform.common.validation.InputLimits;
 import com.wireplatform.uwt.WireModels.CreateWire;
 import com.wireplatform.uwt.WireModels.InvalidWireException;
 import com.wireplatform.uwt.WireModels.Location;
@@ -225,14 +226,23 @@ public class WireService {
         if (in.customerId() == null || in.customerId().isBlank()) {
             throw new InvalidWireException("customer_id is required");
         }
+        if (in.customerId().trim().length() > InputLimits.MAX_CUSTOMER_ID) {
+            throw new InvalidWireException("customer_id is too long");
+        }
         if (in.transAmount() == null) {
             throw new InvalidWireException("trans_amount is required");
+        }
+        if (!InputLimits.isBounded(in.transAmount())) {
+            throw new InvalidWireException("trans_amount is out of range");
         }
         if (in.location() == null || in.location().country() == null || !COUNTRY.matcher(in.location().country().trim()).matches()) {
             throw new InvalidWireException("location.country must be a 2-letter ISO code, e.g. CA");
         }
         if (in.timestamp() == null || in.timestamp().isBlank()) {
             throw new InvalidWireException("timestamp is required (ISO-8601 with offset, e.g. 2026-12-08T10:15:00-07:00)");
+        }
+        if (in.timestamp().trim().length() > InputLimits.MAX_TIMESTAMP) {
+            throw new InvalidWireException("timestamp is too long");
         }
         try {
             OffsetDateTime.parse(in.timestamp().trim());
@@ -249,6 +259,12 @@ public class WireService {
         }
         String currency = in.currency() == null || in.currency().isBlank() ? "CAD" : in.currency().trim().toUpperCase();
         String city = in.location().city() == null ? "" : in.location().city().trim();
+        if (!InputLimits.isCurrencyCode(currency)) {
+            throw new InvalidWireException("currency must be a 3-letter ISO code, e.g. CAD");
+        }
+        if (city.length() > InputLimits.MAX_CITY) {
+            throw new InvalidWireException("location.city is too long");
+        }
         Instant now = clock.instant();
         return new Wire(id, in.customerId().trim(), in.transAmount().setScale(2, RoundingMode.HALF_EVEN), currency,
                 new Location(city, in.location().country().trim().toUpperCase()), in.timestamp().trim(),
