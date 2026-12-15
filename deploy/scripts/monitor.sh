@@ -3,12 +3,14 @@
 #   monitor.sh <base-url> <minutes> <blue|green>
 # 1. Calls the application through the Gateway, pinned to that colour (x-wire-track). Read-only calls that go
 #    through App 1, App 2 and MongoDB.
-# 2. At the end, reads that colour's 5xx ratio from Managed Prometheus, which covers both clusters and real traffic.
-#    No answer counts as unhealthy: a release is not passed blind.
+# 2. At the end, reads from Managed Prometheus, which covers both clusters and real traffic: that colour's 5xx ratio,
+#    the public API's p90 latency and the number of FAILED wires. No answer counts as unhealthy: a release is not
+#    passed blind.
 set -euo pipefail
 BASE="${1:?base url}"; MIN="${2:?minutes}"; COLOR="${3:?colour}"
 PROJECT="${PROJECT:-wireplatformservice}"
 MAX_ERROR_RATIO="${MAX_ERROR_RATIO:-0.05}"
+MAX_P90_SECONDS="${MAX_P90_SECONDS:-1}"
 PATHS=(/actuator/health/readiness "/api/v1/wires?limit=1" /api/v1/customers)
 
 fail=0; total=0
@@ -24,12 +26,21 @@ done
 echo "monitor: $fail/$total checks failed over ${MIN}m"
 
 SEL="track=\"$COLOR\",uri!~\"/actuator.*\""
-QUERY="(sum(rate(http_server_requests_seconds_count{$SEL,status=~\"5..\"}[${MIN}m])) or vector(0)) / sum(rate(http_server_requests_seconds_count{$SEL}[${MIN}m]))"
-ANSWER=$(curl -sf --max-time 30 -H "Authorization: Bearer $(gcloud auth print-access-token)" --data-urlencode "query=$QUERY" \
-  "https://monitoring.googleapis.com/v1/projects/$PROJECT/location/global/prometheus/api/v1/query" || true)
-RATIO=$(printf '%s' "$ANSWER" | sed -n 's/.*"value":\[[^,]*,"\([0-9.eE+-]*\)"\].*/\1/p')
-if [ -z "$RATIO" ]; then echo "monitor: no error-ratio data for $COLOR -> ROLLBACK"; exit 1; fi
-if awk -v r="$RATIO" -v max="$MAX_ERROR_RATIO" 'BEGIN { exit !(r + 0 > max + 0) }'; then
-  echo "monitor: $COLOR 5xx ratio $RATIO is above $MAX_ERROR_RATIO -> ROLLBACK"; exit 1
-fi
-echo "monitor: $COLOR 5xx ratio $RATIO -> OK"
+TOKEN=$(gcloud auth print-access-token)
+
+# gate <name> <query> <limit>: roll back if the value is missing or above the limit
+gate() {
+  local answer value
+  answer=$(curl -sf --max-time 30 -H "Authorization: Bearer $TOKEN" --data-urlencode "query=$2" \
+    "https://monitoring.googleapis.com/v1/projects/$PROJECT/location/global/prometheus/api/v1/query" || true)
+  value=$(printf '%s' "$answer" | sed -n 's/.*"value":\[[^,]*,"\([0-9.eE+-]*\)"\].*/\1/p')
+  if [ -z "$value" ]; then echo "monitor: no $1 data for $COLOR -> ROLLBACK"; exit 1; fi
+  if awk -v r="$value" -v max="$3" 'BEGIN { exit !(r + 0 > max + 0) }'; then
+    echo "monitor: $COLOR $1 $value is above $3 -> ROLLBACK"; exit 1
+  fi
+  echo "monitor: $COLOR $1 $value -> OK"
+}
+
+gate "5xx ratio" "(sum(rate(http_server_requests_seconds_count{$SEL,status=~\"5..\"}[${MIN}m])) or vector(0)) / sum(rate(http_server_requests_seconds_count{$SEL}[${MIN}m]))" "$MAX_ERROR_RATIO"
+gate "public p90 latency" "histogram_quantile(0.9, sum by (le) (rate(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",$SEL}[${MIN}m])))" "$MAX_P90_SECONDS"
+gate "failed wires" "sum(increase(wire_user_submissions_total{track=\"$COLOR\",outcome=\"FAILED\"}[${MIN}m])) or vector(0)" 0

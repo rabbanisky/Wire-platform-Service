@@ -1,0 +1,1029 @@
+{
+  "uid": "wire-slo",
+  "title": "Wire: SLOs and error budgets",
+  "description": "30-day compliance, budget left and burn rate. Definitions: docs/SLO-ERROR-BUDGETS.md.",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "tags": [
+    "wire"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "wire"
+      ],
+      "title": "Wire dashboards",
+      "asDropdown": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Application metrics"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "Reading this dashboard",
+      "type": "text",
+      "options": {
+        "mode": "markdown",
+        "content": "**Budget left** is the share of the 30-day error budget not yet used; below 0 the target is missed.\n\n**Burn rate** 1 uses exactly the whole budget in 30 days. Pages fire above **14.4** (1 h) and **6** (6 h); a ticket fires above **1** over 3 days.\n\nWith little traffic, one failure moves these figures a lot. `no data` means there were no such requests."
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      }
+    },
+    {
+      "title": "Availability: met (30 d), target 99.9 %",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",uri!~\"/actuator.*\",status=~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",uri!~\"/actuator.*\"}[30d])))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Availability: budget left",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",uri!~\"/actuator.*\",status=~\"5..\"}[30d])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",uri!~\"/actuator.*\"}[30d]))) / 0.001",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.25
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 6,
+        "y": 4,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Availability: burn rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",uri!~\"/actuator.*\",status=~\"5..\"}[1h])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",uri!~\"/actuator.*\"}[1h]))) / 0.001",
+          "legendFormat": "1h"
+        },
+        {
+          "refId": "B",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",uri!~\"/actuator.*\",status=~\"5..\"}[6h])) or vector(0)) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",uri!~\"/actuator.*\"}[6h]))) / 0.001",
+          "legendFormat": "6h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 5
+      }
+    },
+    {
+      "title": "Reads under 300 ms: met (30 d), target 99 %",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d])))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Reads under 300 ms: budget left",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[30d]))) / 0.01",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.25
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 6,
+        "y": 9,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Reads under 300 ms: burn rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[1h]))) / 0.01",
+          "legendFormat": "1h"
+        },
+        {
+          "refId": "B",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\",le=\"0.3\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"GET\",uri=~\"/api/v1/wires.*\"}[6h]))) / 0.01",
+          "legendFormat": "6h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 5
+      }
+    },
+    {
+      "title": "Submits under 300 ms: met (30 d), target 95 %",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Submits under 300 ms: budget left",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]))) / 0.05",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.25
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 6,
+        "y": 14,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Submits under 300 ms: burn rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h]))) / 0.05",
+          "legendFormat": "1h"
+        },
+        {
+          "refId": "B",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=\"0.3\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h]))) / 0.05",
+          "legendFormat": "6h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 5
+      }
+    },
+    {
+      "title": "Submits under 1 s: met (30 d), target 99 %",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Submits under 1 s: budget left",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[30d]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[30d]))) / 0.01",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.25
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 6,
+        "y": 19,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Submits under 1 s: burn rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[1h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[1h]))) / 0.01",
+          "legendFormat": "1h"
+        },
+        {
+          "refId": "B",
+          "expr": "((sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h])) - sum(increase(http_server_requests_seconds_bucket{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\",le=~\"1|1[.]0\"}[6h]))) / sum(increase(http_server_requests_seconds_count{service=\"user-wire-transaction\",method=\"POST\",uri=\"/api/v1/wires\"}[6h]))) / 0.01",
+          "legendFormat": "6h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 5
+      }
+    },
+    {
+      "title": "Completion within 5 min: met (30 d), target 99.9 %",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(wire_completion_seconds_count[30d])) - sum(increase(wire_completion_seconds_bucket{outcome!=\"FAILED\",le=~\"300|300[.]0\"}[30d]))) / sum(increase(wire_completion_seconds_count[30d])))",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 14,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Completion within 5 min: budget left",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - ((sum(increase(wire_completion_seconds_count[30d])) - sum(increase(wire_completion_seconds_bucket{outcome!=\"FAILED\",le=~\"300|300[.]0\"}[30d]))) / sum(increase(wire_completion_seconds_count[30d]))) / 0.001",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.25
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 15,
+      "gridPos": {
+        "x": 6,
+        "y": 24,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Completion within 5 min: burn rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum(increase(wire_completion_seconds_count[1h])) - sum(increase(wire_completion_seconds_bucket{outcome!=\"FAILED\",le=~\"300|300[.]0\"}[1h]))) / sum(increase(wire_completion_seconds_count[1h]))) / 0.001",
+          "legendFormat": "1h"
+        },
+        {
+          "refId": "B",
+          "expr": "((sum(increase(wire_completion_seconds_count[6h])) - sum(increase(wire_completion_seconds_bucket{outcome!=\"FAILED\",le=~\"300|300[.]0\"}[6h]))) / sum(increase(wire_completion_seconds_count[6h]))) / 0.001",
+          "legendFormat": "6h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "id": 16,
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 5
+      }
+    },
+    {
+      "title": "Analytics feed under 60 s behind (30 d), target 99 %",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg_over_time((max(wire_ledger_stream_lag_seconds) < bool 60)[30d:1m])",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 17,
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Feed freshness: budget left",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - (1 - avg_over_time((max(wire_ledger_stream_lag_seconds) < bool 60)[30d:1m])) / 0.01",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.25
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "id": 18,
+      "gridPos": {
+        "x": 6,
+        "y": 29,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "title": "Feed lag",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(wire_ledger_stream_lag_seconds)",
+          "legendFormat": "lag"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 60
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "id": 19,
+      "gridPos": {
+        "x": 12,
+        "y": 29,
+        "w": 12,
+        "h": 5
+      }
+    }
+  ]
+}

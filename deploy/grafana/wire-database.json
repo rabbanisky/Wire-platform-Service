@@ -1,0 +1,286 @@
+{
+  "uid": "wire-database",
+  "title": "Wire: database",
+  "description": "MongoDB as each service sees it, from the driver.",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "tags": [
+    "wire"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "wire"
+      ],
+      "title": "Wire dashboards",
+      "asDropdown": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Application metrics"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "MongoDB reachable",
+      "type": "state-timeline",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min by (service, component, region) (wire_health_up{component=\"mongo\"})",
+          "legendFormat": "{{service}}/{{component}} {{region}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 7
+      }
+    },
+    {
+      "title": "Connections in use and pool size",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (mongodb_driver_pool_checkedout)",
+          "legendFormat": "{{service}} in use"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (service) (mongodb_driver_pool_size)",
+          "legendFormat": "{{service}} open"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Operations waiting for a connection",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Above 0 for more than a moment means the pool is saturated.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (mongodb_driver_pool_waitqueuesize)",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Commands per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service, command) (rate(mongodb_driver_commands_seconds_count[5m]))",
+          "legendFormat": "{{service}} {{command}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Average command duration",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Averages only; percentiles are not collected. getMore includes waiting on change streams.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service, command) (rate(mongodb_driver_commands_seconds_sum[5m])) / sum by (service, command) (rate(mongodb_driver_commands_seconds_count[5m]))",
+          "legendFormat": "{{service}} {{command}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Failed commands per 5 minutes",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service, command) (increase(mongodb_driver_commands_seconds_count{status=\"FAILED\"}[5m]))",
+          "legendFormat": "{{service}} {{command}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Transactions committed and aborted, per minute",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (command, status) (rate(mongodb_driver_commands_seconds_count{command=~\"commitTransaction|abortTransaction\"}[5m])) * 60",
+          "legendFormat": "{{command}} {{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Not measured",
+      "type": "text",
+      "options": {
+        "mode": "markdown",
+        "content": "**Replication health and lag are not collected.** That needs a MongoDB exporter, for which the cluster has no spare capacity and which needs a database role change. Check by hand with `rs.status()`."
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 4
+      }
+    }
+  ]
+}

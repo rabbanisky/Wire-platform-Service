@@ -1,6 +1,7 @@
 # Observability architecture
 
-This document covers application logs and metrics. Alerts are in [ALERTING-STRATEGY.md](ALERTING-STRATEGY.md).
+This document covers application logs and metrics. Alerts are in [ALERTING-STRATEGY.md](ALERTING-STRATEGY.md),
+targets in [SLO-ERROR-BUDGETS.md](SLO-ERROR-BUDGETS.md) and dashboards in [deploy/grafana](../deploy/grafana/README.md).
 
 ## Metrics
 

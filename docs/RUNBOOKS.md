@@ -77,11 +77,15 @@ the working day, sooner if it is getting worse.
 **Recover**
 - Fix the dependency. Do not restart the service that reports the problem: it is only the messenger.
 
-## WireHigh5xx
+## WireSLOAvailabilityBurn
 
-**Means:** more than 2 % of public API requests fail.
+## WireSLOAvailabilityBudget
+
+**Means:** too many public API requests return 5xx. `Burn` is urgent: at this rate the 30-day budget is gone within
+days. `Budget` is a slow leak over days: plan a fix.
 
 **Check**
+- The SLO dashboard: how fast, and since when.
 - Did a release just happen? Compare with the Actions run time.
 - Any WireComponentDown at the same time?
 - Logs: `jsonPayload.message="wire_store_unavailable" OR severity>=ERROR`
@@ -90,16 +94,37 @@ the working day, sooner if it is getting worse.
 - After a release: **Actions > Rollback > switch** to the previous colour.
 - Database errors: see WireComponentDown.
 
-## WireHighLatency
+## WireSLOReadLatencyBurn
 
-**Means:** 99th percentile of the public API is above 1 second.
+## WireSLOReadLatencyBudget
+
+## WireSLOSubmitLatencyBurn
+
+## WireSLOSubmitLatencyBudget
+
+**Means:** too many reads take over 300 ms, or too many submissions take over 300 ms or 1 s.
 
 **Check**
-- Downstream health and recent release.
-- CPU and memory of the pods in Cloud Console.
+- Downstream health and recent release. A submission waits for App 2 and App 3.
+- The database dashboard: command duration and operations waiting for a connection.
+- CPU and memory of the pods on the service health dashboard.
 
 **Recover**
-- Roll back a recent release. Otherwise find the slow dependency in the logs before restarting anything.
+- Roll back a recent release. Otherwise find the slow dependency before restarting anything.
+
+## WireSLOCompletionBurn
+
+## WireSLOCompletionBudget
+
+**Means:** too many wires end as `FAILED` or take over 5 minutes to reach a final status. Wires that never finish are
+not counted here; WireStuckWire covers them.
+
+**Check**
+- The transaction dashboard: outcomes, retries and time to a final status.
+- Logs: `jsonPayload.message="wire_failed" OR jsonPayload.message="wire_pending_retry"`
+
+**Recover**
+- As under WireFailedWires and WireOutboxBacklog.
 
 ## WireFailedWires
 
