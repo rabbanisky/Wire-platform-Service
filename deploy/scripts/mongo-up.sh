@@ -11,18 +11,6 @@ KEYFILE="$(secret wire-mongo-keyfile)"
 ROOT_PW="$(secret wire-mongo-root)"
 APP_PW="$(secret wire-mongo-app)"
 
-# Optional one-time reset (MONGO_RESET=true) to recreate never-initiated members with new sizes. Refuses once the
-# replica set exists, because the volumes would then hold real data.
-if [ "${MONGO_RESET:-false}" = true ]; then
-  INIT="$(k central -n wire exec mongo-central-0-0 -c mongo -- mongosh --quiet -u root -p "$ROOT_PW" --authenticationDatabase admin --eval 'try{rs.status().ok}catch(e){0}' 2>/dev/null | tail -1 || true)"
-  [ "$INIT" = "1" ] && { echo "refusing to reset: the replica set is initiated and its volumes hold data"; exit 1; }
-  for m in "${MEMBERS[@]}"; do
-    s="$(member_site "$m")"
-    k "$s" -n wire delete statefulset "$m" --ignore-not-found --wait=true
-    k "$s" -n wire delete pvc "data-$m-0" --ignore-not-found
-  done
-fi
-
 mongo_eval() { # member, then mongosh arguments; prints the last line, empty if the member cannot be asked
   local m="$1"; shift
   k "$(member_site "$m")" -n wire exec "$m-0" -c mongo -- mongosh --quiet "$@" 2>/dev/null | tail -1 || true
@@ -32,6 +20,30 @@ healthy() { # does this member see all members as primary or secondary?
     "const s=rs.status(); s.members.length===${#MEMBERS[@]} && s.members.every(m=>m.health===1&&(m.state===1||m.state===2))")" = true ]
 }
 wait_healthy() { local _; for _ in $(seq 1 120); do healthy "$1" && return 0; sleep 5; done; return 1; }
+
+# Optional one-time reset (MONGO_RESET=true) to recreate never-initiated members with new sizes. It deletes volumes, so
+# it needs proof from every member that there is nothing to lose: either its volume was never provisioned, or the member
+# answers that it belongs to no replica set. No answer is not proof: the reset is refused and nothing is deleted.
+may_hold_data() { # member; false only when its volume is certainly empty
+  local m="$1" phase answer
+  phase="$(k "$(member_site "$m")" -n wire get pvc "data-$m-0" --ignore-not-found -o jsonpath='{.status.phase}')" || {
+    echo "$m: cannot read its volume claim"; return 0; }
+  case "$phase" in ""|Pending) return 1;; esac # no claim, or never bound to a disk
+  answer="$(mongo_eval "$m" --eval 'db.hello().setName ? "IN_SET" : "NO_SET"')"
+  [ "$answer" = NO_SET ] && return 1
+  echo "$m: has a volume and ${answer:+belongs to a replica set}${answer:-did not answer}"
+  return 0
+}
+if [ "${MONGO_RESET:-false}" = true ]; then
+  BLOCKED=false
+  for m in "${MEMBERS[@]}"; do may_hold_data "$m" && BLOCKED=true; done
+  [ "$BLOCKED" = false ] || { echo "refusing to reset: a volume may hold data, nothing was deleted"; exit 1; }
+  for m in "${MEMBERS[@]}"; do
+    s="$(member_site "$m")"
+    k "$s" -n wire delete statefulset "$m" --ignore-not-found --wait=true
+    k "$s" -n wire delete pvc "data-$m-0" --ignore-not-found
+  done
+fi
 
 # An initiated set holds data and must keep a majority. hello() needs no login and names the set once initiated.
 INITIATED=false
