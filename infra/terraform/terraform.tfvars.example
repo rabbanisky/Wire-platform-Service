@@ -1,9 +1,48 @@
-# copy to terraform.tfvars (git-ignored) and fill in
+# copy to terraform.tfvars (git-ignored) and fill in. Placeholders only: never commit real values.
 project_id      = "wireplatformservice"
-create_project  = false   # the project already exists
+project_name    = "Wire Platform Service"
 billing_account = "XXXXXX-XXXXXX-XXXXXX"
-org_id          = ""   # or folder_id
-folder_id       = ""
-alert_email     = ""
-hostname        = "app.wireplatformservice.com"
-dns_zone_name   = "wireplatformservice-com"
+
+# --- resource hierarchy: Organization -> Folder -> Project -------------------------------------------------------
+organization_id = "123456789012"   # numeric; gcloud organizations list. Required.
+hierarchy_mode  = "existing_folder" # or "create_folder"
+
+# MODEL A: existing_folder -> set folder_id, leave folder_display_name empty
+folder_id           = "987654321098" # numeric, no "folders/" prefix
+folder_display_name = ""
+# MODEL B: create_folder   -> leave folder_id empty, set a name
+#   hierarchy_mode      = "create_folder"
+#   folder_id           = ""
+#   folder_display_name = "Wire Platform"
+
+create_project          = false # true: create a NEW project under the folder
+manage_existing_project = false # true only after importing the existing project (docs/GCP-HIERARCHY.md)
+
+labels = {
+  environment = "production"
+  owner       = "platform-team" # a team name, not an email address
+  cost_center = "cc-0000"
+  # application and managed_by default to "wire-platform" and "terraform"
+}
+
+# --- IAM (all optional; empty grants nothing) --------------------------------------------------------------------
+team_principals = {
+  dev = ["group:wire-dev@example.com"]
+  ops = ["group:wire-ops@example.com"]
+  sre = ["group:wire-sre@example.com"]
+}
+iam_scope                        = "project"
+terraform_owner_during_migration = true # set false once the least-privilege roles are proven in a real apply
+
+# --- organization policies (all off by default; read the impact table in docs/GCP-HIERARCHY.md first) -------------
+guardrails_scope = "auto"
+guardrail_policies = {
+  disable_sa_key_creation     = true
+  disable_sa_key_upload       = true
+  uniform_bucket_level_access = true
+  public_access_prevention    = true
+}
+
+alert_email   = "oncall@example.com"
+hostname      = "app.example.com"
+dns_zone_name = "example-com"

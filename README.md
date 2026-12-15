@@ -261,6 +261,10 @@ gcloud container clusters get-credentials wire-east    --region us-east1    --dn
 
 **Platform:** no log export, tracing, profiling, Cloud Armor, IAP, point-in-time database recovery or in-VPC MongoDB TLS (scheduled backups: see docs/BACKUP-RESTORE.md).
 
+## GCP resource hierarchy
+
+Organization -> folder -> project, with configurable IAM and optional organization-policy guardrails, is implemented in Terraform and tested offline. It has **not** been applied: the live project is still outside any organization. See [docs/GCP-HIERARCHY.md](docs/GCP-HIERARCHY.md) for the models, variables, IAM matrix, the migration steps and the limits.
+
 ## Code map
 
 | Topic | Classes |

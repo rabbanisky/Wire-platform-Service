@@ -1,0 +1,35 @@
+# Organization -> folder -> project. The organization already exists (an administrator provides it). The project is
+# always created under a folder, never directly under the organization.
+locals {
+  create_folder = var.hierarchy_mode == "create_folder"
+  folder_id     = local.create_folder ? google_folder.this[0].folder_id : var.folder_id
+}
+
+resource "google_folder" "this" {
+  count        = local.create_folder ? 1 : 0
+  display_name = var.folder_display_name
+  parent       = "organizations/${var.organization_id}"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_project" "this" {
+  count               = var.manage_project ? 1 : 0
+  name                = var.project_name
+  project_id          = var.project_id
+  folder_id           = local.folder_id
+  billing_account     = var.billing_account
+  auto_create_network = false
+  deletion_policy     = "PREVENT"
+  labels              = var.labels
+
+  lifecycle {
+    prevent_destroy = true
+    precondition {
+      condition     = var.billing_account != ""
+      error_message = "Terraform manages the project, so billing_account is required (XXXXXX-XXXXXX-XXXXXX)."
+    }
+  }
+}

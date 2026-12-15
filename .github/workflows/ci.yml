@@ -74,6 +74,14 @@ jobs:
         working-directory: infra/terraform
       - run: terraform init -backend=false -input=false && terraform validate
         working-directory: infra/terraform
+      - name: Terraform module tests (provider mocked, no credentials)
+        run: |
+          for m in hierarchy project-iam guardrails; do
+            terraform -chdir=modules/$m init -backend=false -input=false
+            terraform -chdir=modules/$m validate
+            terraform -chdir=modules/$m test
+          done
+        working-directory: infra/terraform
       - name: Alert rules (syntax, behaviour, runbook links)
         env:
           PROMETHEUS_VERSION: "3.17.0"
