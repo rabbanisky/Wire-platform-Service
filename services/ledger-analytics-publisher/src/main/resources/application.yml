@@ -28,7 +28,7 @@ management:
         readiness:
           include: readinessState,mongo,sink
         dependencies:
-          include: streamLag
+          include: streamLag,publish
   metrics:
     tags:
       service: ${spring.application.name}

@@ -68,8 +68,10 @@ the working day, sooner if it is getting worse.
 
 **Check**
 - `mongo`: `kubectl get pods -l app=mongo` in both regions.
-- `verification` / `clearance`: check that service in the same region.
+- `verification` / `clearance`: check that service in the same region. `verification` asks App 2's readiness;
+  `clearance` does a signed lookup, so a signing secret that differs between the two services also shows here.
 - `customerData`: database reachable but no customers.
+- `publish`: the publisher's latest attempt to send an event failed; logs `jsonPayload.message="ledger_stream_error"`.
 - `sink` / `streamLag`: see WireLedgerStreamLag.
 
 **Recover**
@@ -122,6 +124,20 @@ the working day, sooner if it is getting worse.
 
 **Recover**
 - Restore the failing service. Delivery resumes by itself.
+
+## WireStuckWire
+
+**Means:** a wire was accepted more than 5 minutes ago and is still `RECEIVED`, `SUBMITTED` or `PENDING_RETRY`. It is
+neither settled nor refused.
+
+**Check**
+- `GET /api/v1/wires` for wires in those states, oldest first.
+- Health of customer-verification and transaction-clearance.
+- Is the outbox running? Logs: `jsonPayload.message="outbox_poll_failed" OR jsonPayload.message="outbox_lock_lost"`
+
+**Recover**
+- Restore the failing service or database; the outbox picks the wire up by itself. Do not edit the wire's status by
+  hand: check the ledger first, as under WireFailedWires.
 
 ## WireNoPublisherLeader
 

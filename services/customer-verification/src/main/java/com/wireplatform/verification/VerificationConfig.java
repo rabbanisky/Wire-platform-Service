@@ -54,8 +54,8 @@ class VerificationConfig {
 
             @Override
             protected Result check() {
-                ClearanceClient.Response r = client.ledger(1);
-                return new Result(r.statusCode() == 200, Map.of("status", r.statusCode()));
+                int status = client.probe();
+                return new Result(status == 404 || status == 200, Map.of("status", status));
             }
         };
     }

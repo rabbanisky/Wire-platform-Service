@@ -33,6 +33,25 @@ class PublisherHealth {
         };
     }
 
+    /**
+     * publish: DOWN while the leader's latest publish failed. Deliberately not part of readiness, so that a Pub/Sub
+     * outage alerts without blocking a rollout.
+     */
+    @Bean(name = "publishHealthIndicator")
+    WireHealthCheck publishHealthIndicator(LedgerStreamer streamer) {
+        return new WireHealthCheck() {
+            @Override
+            public String component() {
+                return "publish";
+            }
+
+            @Override
+            protected Result check() {
+                return new Result(!streamer.lastPublishFailed(), Map.of("leader", streamer.isLeader()));
+            }
+        };
+    }
+
     @Bean(name = "sinkHealthIndicator")
     WireHealthCheck sinkHealthIndicator(LedgerSink sink, PublisherProperties props) {
         return new WireHealthCheck() {

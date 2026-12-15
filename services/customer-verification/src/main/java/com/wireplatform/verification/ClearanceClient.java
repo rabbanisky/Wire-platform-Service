@@ -58,6 +58,15 @@ public class ClearanceClient {
         return call("/api/v1/ledger?limit=" + limit, null);
     }
 
+    /**
+     * Dependency check: one signed lookup of an id that does not exist. It proves that clearance is reachable, accepts
+     * our signature and can read its database. One attempt, and not counted in {@code clearance.calls}.
+     */
+    public int probe() {
+        return client.get().uri("/api/v1/transactions/health-probe")
+                .exchange((req, res) -> res.getStatusCode().value());
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Response call(String path, Object payload) {
         String metricPath = path.split("\\?")[0];

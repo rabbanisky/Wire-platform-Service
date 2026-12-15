@@ -19,7 +19,7 @@ class UwtConfig {
 
             @Override
             protected Result check() {
-                return new Result(!client.customers().isEmpty(), Map.of());
+                return new Result(client.ready(), Map.of());
             }
         };
     }

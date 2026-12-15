@@ -1,6 +1,32 @@
 # Observability architecture
 
-This document covers application logs. Alerts are in [ALERTING-STRATEGY.md](ALERTING-STRATEGY.md).
+This document covers application logs and metrics. Alerts are in [ALERTING-STRATEGY.md](ALERTING-STRATEGY.md).
+
+## Metrics
+
+Each service publishes Prometheus metrics at `/actuator/prometheus`; the collector sends them to Managed Prometheus.
+Besides the HTTP, JVM and business counters:
+
+| Metric | From | Meaning |
+|---|---|---|
+| `wire_health_up{component}` | all | 1 up, 0 down |
+| `mongodb_driver_commands_seconds{command,collection,server_address,status}` | all | Database calls and their duration |
+| `mongodb_driver_pool_size`, `_checkedout`, `_waitqueuesize` | all | Connection pool; a wait queue above 0 means saturation |
+| `wire_completion_seconds{outcome}` | user-wire-transaction | Time from accepting a wire to its final status |
+| `wire_outbox_pending` | user-wire-transaction | Wires waiting for redelivery |
+| `wire_outbox_oldest_age_seconds` | user-wire-transaction | Age of the oldest wire without a final status |
+| `wire_ledger_publish_seconds{outcome}` | publisher | Time for Pub/Sub to accept one event |
+| `wire_ledger_stream_lag_seconds` | publisher | Delay of the analytics feed |
+
+- The two `wire_outbox_*` values come from the shared database, so every pod reports the same number. Query them with
+  `max`, never `sum`.
+- Public API latency has bucket boundaries at 300 ms and 1 s, so the share of requests within those limits is exact.
+- The `currency` label of `wire_settled_amount_total` is `CAD`, `USD`, `EUR`, `GBP` or `other`; the ledger keeps the
+  value as received.
+- No id (transaction, customer, request) is ever a metric label.
+
+Measure what users experience on `user-wire-transaction` with `uri!~"/actuator.*"`. The other services' request
+metrics also contain the dependency checks.
 
 ## Application logs
 

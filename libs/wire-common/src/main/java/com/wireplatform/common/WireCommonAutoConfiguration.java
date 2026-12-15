@@ -10,6 +10,7 @@ import com.mongodb.client.MongoDatabase;
 import com.wireplatform.common.health.HealthMetricsExporter;
 import com.wireplatform.common.health.MongoHealthCheck;
 import com.wireplatform.common.health.WireHealthCheck;
+import com.wireplatform.common.mongo.MongoMetrics;
 import com.wireplatform.common.mongo.WireMongoProperties;
 import com.wireplatform.common.web.CorrelationClientInterceptor;
 import com.wireplatform.common.web.CorrelationFilter;
@@ -18,6 +19,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -42,8 +44,9 @@ public class WireCommonAutoConfiguration {
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean
     @ConditionalOnProperty(prefix = "wire.mongo", name = "database")
-    MongoClient mongoClient(WireMongoProperties props, @Value("${spring.application.name:wire}") String appName) {
-        MongoClientSettings settings = MongoClientSettings.builder()
+    MongoClient mongoClient(WireMongoProperties props, @Value("${spring.application.name:wire}") String appName,
+                            ObjectProvider<MeterRegistry> meters) {
+        MongoClientSettings.Builder settings = MongoClientSettings.builder()
                 .applyConnectionString(new ConnectionString(props.connectionString()))
                 .applicationName(appName)
                 .writeConcern(WriteConcern.MAJORITY.withWTimeout(5, TimeUnit.SECONDS))
@@ -52,9 +55,9 @@ public class WireCommonAutoConfiguration {
                 .retryReads(true)
                 .applyToClusterSettings(b -> b.serverSelectionTimeout(props.timeout(), TimeUnit.MILLISECONDS))
                 .applyToSocketSettings(b -> b.connectTimeout(props.timeout(), TimeUnit.MILLISECONDS)
-                        .readTimeout(10, TimeUnit.SECONDS))
-                .build();
-        return MongoClients.create(settings);
+                        .readTimeout(10, TimeUnit.SECONDS));
+        meters.ifAvailable(registry -> MongoMetrics.register(settings, registry));
+        return MongoClients.create(settings.build());
     }
 
     @Bean

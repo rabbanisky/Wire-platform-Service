@@ -16,6 +16,7 @@ import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.net.InetAddress;
 import java.time.Clock;
 import java.time.Duration;
@@ -70,6 +71,9 @@ public class LedgerStreamer implements SmartLifecycle {
     private final AtomicLong lastProgress = new AtomicLong(System.currentTimeMillis());
     private final Counter published;
     private final Counter failures;
+    private final Timer publishOk;
+    private final Timer publishError;
+    private final AtomicBoolean lastPublishFailed = new AtomicBoolean();
     private Thread worker;
 
     public LedgerStreamer(MongoDatabase db, LedgerSink sink, PublisherProperties props, Clock clock,
@@ -88,10 +92,24 @@ public class LedgerStreamer implements SmartLifecycle {
         this.lease = new LeaderLease(db, props.leaseName(), region + "/" + host + "-" + UUID.randomUUID().toString().substring(0, 6), region);
         this.published = Counter.builder("wire.ledger.published").description("Ledger events published").register(registry);
         this.failures = Counter.builder("wire.ledger.publish.errors").description("Publish or stream failures").register(registry);
+        this.publishOk = publishTimer(registry, "success");
+        this.publishError = publishTimer(registry, "error");
         Gauge.builder("wire.ledger.stream.lag.seconds", this, s -> s.lag().toMillis() / 1000.0)
                 .description("Seconds between a ledger entry being written and being published").register(registry);
         Gauge.builder("wire.publisher.is.leader", leader, v -> v.get() ? 1 : 0)
                 .description("1 on the pod that holds the publishing lease").register(registry);
+    }
+
+    private static Timer publishTimer(MeterRegistry registry, String outcome) {
+        return Timer.builder("wire.ledger.publish").description("Time to have one event accepted by the sink")
+                .serviceLevelObjectives(Duration.ofMillis(100), Duration.ofMillis(500), Duration.ofSeconds(1),
+                        Duration.ofSeconds(5), Duration.ofSeconds(30))
+                .tag("outcome", outcome).register(registry);
+    }
+
+    /** True on the leader while its latest attempt to publish has failed. */
+    public boolean lastPublishFailed() {
+        return leader.get() && lastPublishFailed.get();
     }
 
     public boolean isLeader() {
@@ -192,6 +210,7 @@ public class LedgerStreamer implements SmartLifecycle {
         boolean ok = lease.acquireOrRenew(now, now.plus(props.leaseTtl()));
         if (!ok) {
             waitingSince.set(null); // the other pod reports the lag now
+            lastPublishFailed.set(false);
             lagMillis.set(0);
         }
         if (ok != leader.getAndSet(ok)) {
@@ -282,7 +301,7 @@ public class LedgerStreamer implements SmartLifecycle {
         Date processed = doc.getDate("processed_at");
         Instant now = clock.instant();
         waitingSince.compareAndSet(null, processed == null ? now : processed.toInstant());
-        sink.publish(LedgerEvents.toMessage(doc, now), doc.getString("customer_id"));
+        send(LedgerEvents.toMessage(doc, now), doc.getString("customer_id"));
         List<Bson> sets = new ArrayList<>(List.of(Updates.set("last_transaction_id", doc.getString("transaction_id")),
                 Updates.set("updated_at", Date.from(now))));
         if (processed != null) {
@@ -296,6 +315,18 @@ public class LedgerStreamer implements SmartLifecycle {
         lagMillis.set(processed == null ? 0 : Math.max(0, clock.instant().toEpochMilli() - processed.getTime()));
         waitingSince.set(null);
         lastProgress.set(System.currentTimeMillis());
+    }
+
+    private void send(String message, String orderingKey) throws Exception {
+        long start = System.nanoTime();
+        boolean accepted = false;
+        try {
+            sink.publish(message, orderingKey);
+            accepted = true;
+        } finally {
+            (accepted ? publishOk : publishError).record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
+            lastPublishFailed.set(!accepted);
+        }
     }
 
     private void saveToken(BsonDocument token) {

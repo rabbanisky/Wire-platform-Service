@@ -29,6 +29,17 @@ tests:
     alert_rule_test:
       - { eval_time: 10m, alertname: WireNoPublisherLeader, exp_alerts: [] }
 
+  - name: a wire without a final status for over 5 minutes
+    interval: 1m
+    input_series:
+      - { series: 'wire_outbox_oldest_age_seconds{region="us-central1"}', values: '0x5 400x10' }
+      - { series: 'wire_outbox_oldest_age_seconds{region="us-east1"}', values: '0x5 400x10' }
+    alert_rule_test:
+      - { eval_time: 5m, alertname: WireStuckWire, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: WireStuckWire
+        exp_alerts: [{ exp_labels: { severity: critical } }]
+
   - name: a whole cluster stops reporting
     interval: 1m
     input_series:
@@ -79,7 +90,7 @@ tests:
     alert_rule_test:
       - eval_time: 10m
         alertname: WireOutboxBacklog
-        exp_alerts: [{ exp_labels: { severity: warning, region: us-central1 } }]
+        exp_alerts: [{ exp_labels: { severity: warning } }]
       - eval_time: 15m
         alertname: WireContainerRestarts
         exp_alerts: [{ exp_labels: { severity: warning, location: us-east1, pod_name: p, container_name: app } }]

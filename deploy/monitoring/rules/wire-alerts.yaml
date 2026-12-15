@@ -100,7 +100,7 @@ groups:
           runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirefailedwires"
       - alert: WireOutboxBacklog
         expr: |-
-          max by (region) (wire_outbox_pending) > 0
+          max(wire_outbox_pending) > 0
         for: 120s
         labels: { severity: warning }
         annotations:
@@ -109,6 +109,17 @@ groups:
           impact: "Wires become FAILED after about 150 seconds of retries"
           investigation: "Check customer-verification and transaction-clearance now"
           runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wireoutboxbacklog"
+      - alert: WireStuckWire
+        expr: |-
+          max(wire_outbox_oldest_age_seconds) > 300
+        for: 60s
+        labels: { severity: critical }
+        annotations:
+          summary: "A wire has had no final status for over 5 minutes"
+          description: "The oldest accepted wire without a final status is more than 5 minutes old."
+          impact: "A payment is neither settled nor refused"
+          investigation: "Find the RECEIVED, SUBMITTED or PENDING_RETRY wire and check App 2 and the outbox logs"
+          runbook_url: "https://github.com/rabbanisky/Wire-platform-Service/blob/main/docs/RUNBOOKS.md#wirestuckwire"
       - alert: WireNoPublisherLeader
         expr: |-
           (sum(wire_publisher_is_leader) or vector(0)) < 1

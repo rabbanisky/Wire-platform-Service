@@ -40,6 +40,8 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+      slo:
+        http.server.requests: 300ms,1s
 
 wire:
   region: ${REGION:local}

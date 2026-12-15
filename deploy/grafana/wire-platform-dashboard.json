@@ -120,7 +120,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (region) (wire_outbox_pending)",
+          "expr": "max(wire_outbox_pending)",
           "legendFormat": "{{region}}"
         }
       ],

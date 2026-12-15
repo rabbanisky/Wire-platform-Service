@@ -7,9 +7,11 @@ import com.wireplatform.uwt.WireModels.Location;
 import com.wireplatform.uwt.WireModels.TransactionIdConflictException;
 import com.wireplatform.uwt.WireModels.Wire;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -64,6 +66,18 @@ public class WireService {
                 WireModels.DECLINED, WireModels.PENDING_RETRY, WireModels.FAILED)) {
             registry.counter("wire.user.submissions", "outcome", outcome);
         }
+        for (String outcome : List.of(WireModels.SETTLED, WireModels.REJECTED, WireModels.HELD_FOR_REVIEW,
+                WireModels.DECLINED, WireModels.FAILED)) {
+            completionTimer(outcome);
+        }
+    }
+
+    /** Time from accepting a wire to its final status. */
+    private Timer completionTimer(String outcome) {
+        return Timer.builder("wire.completion").description("Time from accepting a wire to its final status")
+                .serviceLevelObjectives(Duration.ofSeconds(1), Duration.ofSeconds(5), Duration.ofSeconds(30),
+                        Duration.ofSeconds(150), Duration.ofMinutes(5), Duration.ofMinutes(15))
+                .tag("outcome", outcome).register(registry);
     }
 
     public record Created(Wire wire, boolean existing) {
@@ -144,6 +158,7 @@ public class WireService {
             Optional<Wire> done = store.complete(id, s, ver, clr, clock.instant());
             done.ifPresent(d -> {
                 registry.counter("wire.user.submissions", "outcome", s).increment();
+                completionTimer(s).record(Duration.between(d.createdAt(), clock.instant()));
                 log.atInfo().addKeyValue("transaction_id", id).addKeyValue("status", s)
                         .addKeyValue("attempts", d.attempts()).log("wire_completed");
             });
@@ -177,6 +192,7 @@ public class WireService {
         Optional<Wire> done = store.fail(w, verification, clearance, error, clock.instant());
         done.ifPresent(d -> {
             registry.counter("wire.user.submissions", "outcome", WireModels.FAILED).increment();
+            completionTimer(WireModels.FAILED).record(Duration.between(d.createdAt(), clock.instant()));
             log.atError().addKeyValue("error_category", "delivery").addKeyValue("transaction_id", w.transactionId())
                     .addKeyValue("attempts", w.attempts()).addKeyValue("error", error).log("wire_failed");
         });
