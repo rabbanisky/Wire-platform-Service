@@ -89,15 +89,8 @@ jobs:
       - name: Pick the idle colour
         id: pick
         run: |
-          source deploy/scripts/lib.sh; creds
-          W="$(k central -n wire get httproute user-wire-transaction -o jsonpath='{.spec.rules[2].backendRefs[*].weight}' 2>/dev/null || true)"
-          BLUE="${W%% *}"; GREEN="${W##* }"
-          if [ -z "$W" ]; then ACTIVE=none; COLOR=blue
-          elif [ "${BLUE:-0}" -ge "${GREEN:-0}" ]; then ACTIVE=blue; COLOR=green
-          else ACTIVE=green; COLOR=blue; fi
-          echo "color=$COLOR"  >> "$GITHUB_OUTPUT"
-          echo "active=$ACTIVE" >> "$GITHUB_OUTPUT"
-          echo "active=$ACTIVE, deploying $COLOR"
+          OUT="$(bash deploy/scripts/pick-color.sh)" # stops the release unless the live colour is certain
+          echo "$OUT" | tee -a "$GITHUB_OUTPUT"
       - name: Deploy idle colour to both clusters (no traffic)
         run: bash deploy/scripts/deploy.sh "${{ steps.pick.outputs.color }}" "${{ github.sha }}"
       - name: First release only - open the Gateway with the new colour
