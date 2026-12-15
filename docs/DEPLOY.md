@@ -16,6 +16,8 @@ main -> CI -> Build (Jib) -> Scan (Trivy) -> Sign (cosign) -> Stage (idle colour
 | Secret Manager: shared HMAC secret, Mongo root/app passwords, replica-set keyfile (generated) | Terraform |
 | Workload Identity Federation for GitHub; deployer and terraform service accounts | Terraform |
 | Global IP `wire-gateway-ip`, uptime check + alert | Terraform |
+| Backup bucket `wireplatformservice-wire-backups` (US multi-region), backup and restore-test service accounts | Terraform (`backup.tf`) |
+| MongoDB backups: CronJob every 6 hours in wire-central; restore test twice a week | `deploy/scripts/backup-up.sh`, `docs/BACKUP-RESTORE.md` |
 | MongoDB 7.0 replica set: 3 members us-central1, 2 members us-east1, one internal LB per member | `deploy/scripts/mongo-up.sh` |
 | 4 services x {blue,green} x 2 clusters, HPA, PDB, NetworkPolicy | `deploy/scripts/deploy.sh` |
 | OTel collector -> Google Managed Prometheus (+ Grafana Cloud when credentials exist) | `deploy/scripts/observability.sh` |

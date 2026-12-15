@@ -70,3 +70,5 @@ jobs:
         run: bash deploy/scripts/mongo-up.sh
       - name: OTel collectors (Google Managed Prometheus + Grafana Cloud if configured)
         run: bash deploy/scripts/observability.sh
+      - name: MongoDB scheduled backups (to Cloud Storage, from wire-central)
+        run: bash deploy/scripts/backup-up.sh
