@@ -5,15 +5,15 @@ locals {
   folder_id     = local.create_folder ? google_folder.this[0].folder_id : var.folder_id
 }
 
+# deletion_protection: the provider refuses any apply or destroy that would delete the folder.
 resource "google_folder" "this" {
-  count        = local.create_folder ? 1 : 0
-  display_name = var.folder_display_name
-  parent       = "organizations/${var.organization_id}"
-
-  # the provider refuses terraform destroy / any plan that deletes the folder while this is true
+  count               = local.create_folder ? 1 : 0
+  display_name        = var.folder_display_name
+  parent              = "organizations/${var.organization_id}"
   deletion_protection = true
 }
 
+# deletion_policy PREVENT: the provider refuses to delete the project until this is changed in a reviewed edit.
 resource "google_project" "this" {
   count               = var.manage_project ? 1 : 0
   name                = var.project_name
@@ -21,7 +21,6 @@ resource "google_project" "this" {
   folder_id           = local.folder_id
   billing_account     = var.billing_account
   auto_create_network = false
-  # PREVENT: the provider refuses to delete the project (a terraform destroy fails until this is changed in a reviewed edit)
   deletion_policy     = "PREVENT"
   labels              = var.labels
 
