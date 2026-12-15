@@ -1,5 +1,6 @@
 package com.wireplatform.clearance;
 
+import com.wireplatform.common.validation.InputLimits;
 import com.wireplatform.clearance.ClearanceModels.Check;
 import com.wireplatform.clearance.ClearanceModels.PayloadException;
 import com.wireplatform.clearance.ClearanceModels.TransactionIn;
@@ -48,6 +49,15 @@ public final class ClearanceDecider {
         }
         if (v.decision() == null || v.riskScore() == null) {
             throw new PayloadException("verification.decision and verification.risk_score are required");
+        }
+        if (!InputLimits.isBounded(t.transAmount()) || !InputLimits.isBounded(v.riskScore())) {
+            throw new PayloadException("transaction.trans_amount and verification.risk_score must be in range");
+        }
+        if (t.transactionId().length() > 64 || t.customerId().length() > InputLimits.MAX_CUSTOMER_ID) {
+            throw new PayloadException("transaction_id and customer_id may be at most 64 characters");
+        }
+        if (t.currency() != null && !InputLimits.isCurrencyCode(t.currency())) {
+            throw new PayloadException("transaction.currency must be a 3-letter ISO code");
         }
     }
 

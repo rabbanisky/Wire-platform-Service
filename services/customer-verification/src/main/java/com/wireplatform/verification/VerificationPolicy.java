@@ -1,5 +1,6 @@
 package com.wireplatform.verification;
 
+import com.wireplatform.common.validation.InputLimits;
 import com.wireplatform.verification.Models.Customer;
 import com.wireplatform.verification.Models.Location;
 import com.wireplatform.verification.Models.Reason;
@@ -72,16 +73,34 @@ public final class VerificationPolicy {
         if (in.customerId() == null || in.customerId().isBlank()) {
             throw new ValidationException("customer_id is required");
         }
+        if (in.customerId().trim().length() > InputLimits.MAX_CUSTOMER_ID) {
+            throw new ValidationException("customer_id is too long");
+        }
         if (in.transAmount() == null) {
             throw new ValidationException("trans_amount must be a number");
+        }
+        if (!InputLimits.isBounded(in.transAmount())) {
+            throw new ValidationException("trans_amount is out of range");
         }
         if (in.location() == null || in.location().country() == null || in.location().country().isBlank()) {
             throw new ValidationException("location.country is required (ISO 3166 alpha-2, e.g. CA)");
         }
+        if (in.timestamp() != null && in.timestamp().trim().length() > InputLimits.MAX_TIMESTAMP) {
+            throw new ValidationException("timestamp is too long");
+        }
         parseTimestamp(in.timestamp());
+        if (in.transactionId() != null && in.transactionId().trim().length() > 64) {
+            throw new ValidationException("transaction_id is too long");
+        }
         String id = in.transactionId() == null || in.transactionId().isBlank() ? null : in.transactionId().trim();
         String currency = in.currency() == null || in.currency().isBlank() ? "CAD" : in.currency().trim().toUpperCase();
         String city = in.location().city() == null ? "" : in.location().city().trim();
+        if (!InputLimits.isCurrencyCode(currency)) {
+            throw new ValidationException("currency must be a 3-letter ISO code, e.g. CAD");
+        }
+        if (city.length() > InputLimits.MAX_CITY) {
+            throw new ValidationException("location.city is too long");
+        }
         return new Txn(id, in.customerId().trim(), in.transAmount().setScale(2, RoundingMode.HALF_EVEN), currency,
                 new Location(city, in.location().country().trim().toUpperCase()), in.timestamp());
     }

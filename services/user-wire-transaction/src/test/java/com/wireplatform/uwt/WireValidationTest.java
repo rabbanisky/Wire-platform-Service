@@ -46,6 +46,19 @@ class WireValidationTest {
     }
 
     @Test
+    void oversizedValuesAreRejectedBeforeAnyArithmetic() {
+        String ts = "2026-12-08T10:15:00Z";
+        assertThatThrownBy(() -> service.validate(wire(null, "C1", "1e10000000", "CA", ts), "u"))
+                .isInstanceOf(InvalidWireException.class).hasMessageContaining("trans_amount");
+        assertThatThrownBy(() -> service.validate(wire(null, "C".repeat(65), "1", "CA", ts), "u")).hasMessageContaining("customer_id");
+        assertThatThrownBy(() -> service.validate(wire(null, "C1", "1", "CA", "2".repeat(41)), "u")).hasMessageContaining("timestamp");
+        assertThatThrownBy(() -> service.validate(new CreateWire(null, "C1", BigDecimal.ONE, "DOLLARS",
+                new Location("Calgary", "CA"), ts), "u")).hasMessageContaining("currency");
+        assertThatThrownBy(() -> service.validate(new CreateWire(null, "C1", BigDecimal.ONE, null,
+                new Location("x".repeat(101), "CA"), ts), "u")).hasMessageContaining("city");
+    }
+
+    @Test
     void missingOrBadFieldsAreRejected() {
         assertThatThrownBy(() -> service.validate(null, "u")).isInstanceOf(InvalidWireException.class);
         assertThatThrownBy(() -> service.validate(wire(null, "", "1", "CA", "2026-12-08T10:15:00Z"), "u")).hasMessageContaining("customer_id");

@@ -97,6 +97,20 @@ class VerificationPolicyTest {
     }
 
     @Test
+    void oversizedValuesAreRejected() {
+        var here = new Location("", "CA");
+        String ts = "2026-12-08T10:00:00Z";
+        assertThatThrownBy(() -> policy.validate(new WireInput(null, "C1", new BigDecimal("1e10000000"), null, here, ts, null)))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("trans_amount");
+        assertThatThrownBy(() -> policy.validate(new WireInput(null, "C".repeat(65), BigDecimal.ONE, null, here, ts, null)))
+                .hasMessageContaining("customer_id");
+        assertThatThrownBy(() -> policy.validate(new WireInput("T".repeat(65), "C1", BigDecimal.ONE, null, here, ts, null)))
+                .hasMessageContaining("transaction_id");
+        assertThatThrownBy(() -> policy.validate(new WireInput(null, "C1", BigDecimal.ONE, "DOLLARS", here, ts, null)))
+                .hasMessageContaining("currency");
+    }
+
+    @Test
     void normalisation() {
         var t = policy.validate(new WireInput(" T-9 ", " C1 ", new BigDecimal("12.345"), "usd",
                 new Location(" Calgary ", "ca"), "2026-12-08T10:00:00Z", null));
