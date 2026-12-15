@@ -45,6 +45,16 @@ management:
 
 wire:
   region: ${REGION:local}
+  security:
+    # the page loads Google's sign-in script, button frame and stylesheet, and nothing else from outside
+    csp: "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; frame-ancestors 'none'"
+  auth:
+    # Google sign-in on the public API. Set AUTH_ENABLED=false only for a local run; deploy.sh does that until a client ID exists.
+    enabled: ${AUTH_ENABLED:true}
+    google-client-id: ${AUTH_GOOGLE_CLIENT_ID:}
+    users: ${AUTH_USERS:}
+    analysts: ${AUTH_ANALYSTS:}
+    admins: ${AUTH_ADMINS:}
   mongo:
     uri: ${MONGO_URI:mongodb://127.0.0.1:27027/?replicaSet=rs0}
     database: ${MONGO_DB:user-wire-transaction}

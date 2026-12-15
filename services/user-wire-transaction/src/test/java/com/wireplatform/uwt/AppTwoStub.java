@@ -46,6 +46,15 @@ final class AppTwoStub implements AutoCloseable {
             exchange.getResponseBody().write(body);
             exchange.close();
         });
+        server.createContext("/api/v1/customers", exchange -> {
+            byte[] body = ("[{\"customer_id\":\"C1001\",\"name\":\"Aisha Rahman\",\"address\":\"412 17 Ave SW\","
+                    + "\"sin_masked\":\"***-***-101\",\"home_city\":\"Calgary\",\"home_country\":\"CA\",\"wire_limit\":15000}]")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();
     }

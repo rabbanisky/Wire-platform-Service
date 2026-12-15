@@ -56,6 +56,8 @@ public class WireStore {
                 new IndexOptions().name("status_next_attempt"));
         wires.createIndex(Indexes.descending("created_at"), new IndexOptions().name("created_at_desc"));
         wires.createIndex(Indexes.ascending("customer_id"), new IndexOptions().name("customer_id"));
+        wires.createIndex(Indexes.compoundIndex(Indexes.ascending("submitted_by"), Indexes.descending("created_at")),
+                new IndexOptions().name("submitted_by_created_at"));
     }
 
     /** Inserts a new wire as RECEIVED; returns empty if that transaction id already exists. */
@@ -75,8 +77,16 @@ public class WireStore {
         return Optional.ofNullable(wires.find(eq("_id", id)).first()).map(WireStore::fromDoc);
     }
 
-    public List<Wire> list(String status, int limit) {
-        Bson filter = status == null || status.isBlank() ? new Document() : eq("status", status);
+    /** Newest first. {@code submitter} limits the list to one person's wires; null lists everyone's. */
+    public List<Wire> list(String status, String submitter, int limit) {
+        List<Bson> parts = new ArrayList<>();
+        if (status != null && !status.isBlank()) {
+            parts.add(eq("status", status));
+        }
+        if (submitter != null) {
+            parts.add(eq("submitted_by", submitter));
+        }
+        Bson filter = parts.isEmpty() ? new Document() : and(parts);
         List<Wire> out = new ArrayList<>();
         wires.find(filter).sort(Sorts.descending("created_at")).limit(limit).forEach(d -> out.add(fromDoc(d)));
         return out;
