@@ -25,6 +25,7 @@ module "hierarchy" {
   project_name        = var.project_name
   billing_account     = var.billing_account
   labels              = var.labels
+  project_exists      = !var.create_project
 }
 
 # One-time adoption of the project that already exists (manage_existing_project = true, create_project = false).

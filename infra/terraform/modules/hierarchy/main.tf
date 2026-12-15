@@ -13,6 +13,15 @@ resource "google_folder" "this" {
   deletion_protection = true
 }
 
+# Adopting an existing project sets its billing account through the Cloud Billing API, which has to be enabled in the
+# project first (the first adoption apply failed with HTTP 403 without it).
+resource "google_project_service" "cloudbilling" {
+  count              = var.manage_project && var.project_exists ? 1 : 0
+  project            = var.project_id
+  service            = "cloudbilling.googleapis.com"
+  disable_on_destroy = false
+}
+
 # deletion_policy PREVENT: the provider refuses to delete the project until this is changed in a reviewed edit.
 resource "google_project" "this" {
   count               = var.manage_project ? 1 : 0
@@ -23,6 +32,7 @@ resource "google_project" "this" {
   auto_create_network = false
   deletion_policy     = "PREVENT"
   labels              = var.labels
+  depends_on          = [google_project_service.cloudbilling]
 
   lifecycle {
     # Create-time setting. For a project that already exists the provider would act on a change to false by deleting

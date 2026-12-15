@@ -87,3 +87,9 @@ variable "labels" {
     error_message = "Every label value (environment, application, owner, cost_center, managed_by) must be 1 to 63 characters of lowercase letters, digits, underscore or hyphen. Use a team name, not an email address."
   }
 }
+
+variable "project_exists" {
+  description = "true when the project already exists (adoption): the Cloud Billing API is enabled first, because setting the billing account of an existing project calls it."
+  type        = bool
+  default     = false
+}
