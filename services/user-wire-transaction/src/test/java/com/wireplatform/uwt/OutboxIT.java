@@ -3,14 +3,17 @@ package com.wireplatform.uwt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.mongodb.client.MongoDatabase;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
+import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -41,6 +44,8 @@ class OutboxIT {
     int port;
     @Autowired
     MongoDatabase db;
+    @Autowired
+    MeterRegistry registry;
     final HttpClient http = HttpClient.newHttpClient();
     final JsonMapper json = JsonMapper.builder().build();
 
@@ -82,6 +87,21 @@ class OutboxIT {
         } while (!"FAILED".equals(w.get("status")) && Instant.now().isBefore(deadline));
         assertThat(w.get("status")).isEqualTo("FAILED");
         assertThat(w.get("attempts")).isEqualTo(3);
+        assertThat(registry.get("wire.completion").tag("outcome", "FAILED").timer().count()).isPositive();
+    }
+
+    @Test
+    void theAgeOfAnUnfinishedWireIsMeasured() throws Exception {
+        Instant accepted = Instant.now().minus(Duration.ofMinutes(10));
+        db.getCollection("wire_transactions").insertOne(new Document("_id", "OLD-1").append("status", "PENDING_RETRY")
+                .append("created_at", Date.from(accepted)).append("updated_at", Date.from(accepted))
+                .append("next_attempt_at", Date.from(Instant.now().plus(Duration.ofDays(1)))));
+
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(20));
+        while (registry.get("wire.outbox.oldest.age").gauge().value() < 600 && Instant.now().isBefore(deadline)) {
+            Thread.sleep(200);
+        }
+        assertThat(registry.get("wire.outbox.oldest.age").gauge().value()).isBetween(600.0, 700.0);
     }
 
     @Test

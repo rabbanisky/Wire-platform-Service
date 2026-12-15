@@ -60,6 +60,16 @@ public class VerificationClient {
         }
     }
 
+    /** Dependency check: App 2's own readiness (its database and customer data), without reading any records. */
+    public boolean ready() {
+        try {
+            return plain.get().uri("/actuator/health/readiness").retrieve().toBodilessEntity()
+                    .getStatusCode().is2xxSuccessful();
+        } catch (RestClientException e) {
+            throw new Unavailable(e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> customers() {
         try {

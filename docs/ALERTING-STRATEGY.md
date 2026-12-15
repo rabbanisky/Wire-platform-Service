@@ -42,6 +42,7 @@ wait for the email, then delete the policy. A configured channel is not proof th
 | WireHighLatency | warning | Public p99 above 1 s (10+ requests) for 10 minutes |
 | WireFailedWires | critical | A wire ended as FAILED in the last 15 minutes |
 | WireOutboxBacklog | warning | Wires waiting for retry for 2 minutes |
+| WireStuckWire | critical | A wire without a final status for over 5 minutes |
 | WireNoPublisherLeader | critical | No publisher leader for 3 minutes |
 | WireLedgerStreamLag | warning | Feed over 60 s behind for 3 minutes |
 | WirePublishErrors | warning | More than 5 publish errors in 10 minutes |
@@ -54,8 +55,8 @@ wait for the email, then delete the policy. A configured channel is not proof th
 
 - Thresholds are first proposals; no SLO or burn-rate alerts yet.
 - `WireServiceAbsent` lists each service and region; add an entry when either changes.
-- `WireComponentDown` cannot detect a Pub/Sub outage through `sink`, which always reports UP; the lag and error
-  alerts cover that.
+- A Pub/Sub outage shows as `WireComponentDown` with `component="publish"`, and only once an event is waiting to be
+  sent. The `sink` component still always reports UP.
 - Out-of-memory kills have no separate metric; they show as restarts.
 - Database replication health is not measured.
 - A new error series can lose its first event in Managed Prometheus. The wire outcome counters are created at zero

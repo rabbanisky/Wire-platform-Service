@@ -9,6 +9,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,8 @@ public class ClearanceController {
 
     private static final Logger log = LoggerFactory.getLogger(ClearanceController.class);
 
+    private static final Set<String> CURRENCY_LABELS = Set.of("CAD", "USD", "EUR", "GBP");
+
     private final LedgerStore store;
     private final MeterRegistry registry;
     private final Counter replays;
@@ -36,6 +39,11 @@ public class ClearanceController {
         this.registry = registry;
         this.replays = Counter.builder("wire.clearance.idempotent.replays").description("Duplicate requests served")
                 .register(registry);
+    }
+
+    /** Currency arrives as free text; a metric label must have a fixed set of values. */
+    static String currencyLabel(String currency) {
+        return currency != null && CURRENCY_LABELS.contains(currency) ? currency : "other";
     }
 
     @PostMapping("/api/v1/clear")
@@ -49,7 +57,7 @@ public class ClearanceController {
             registry.counter("wire.clearance.results", "status", r.status(),
                     "rejection_code", r.rejectionCode() == null ? "none" : r.rejectionCode()).increment();
             if (ClearanceDecider.SETTLED.equals(r.status())) {
-                registry.counter("wire.settled.amount", "currency", r.currency()).increment(r.amount().doubleValue());
+                registry.counter("wire.settled.amount", "currency", currencyLabel(r.currency())).increment(r.amount().doubleValue());
             }
             log.atInfo().addKeyValue("transaction_id", r.transactionId()).addKeyValue("customer_id", r.customerId())
                     .addKeyValue("status", r.status()).addKeyValue("rejection_code", r.rejectionCode())

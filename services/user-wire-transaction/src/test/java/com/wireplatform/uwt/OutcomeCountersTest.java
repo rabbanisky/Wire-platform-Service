@@ -23,5 +23,8 @@ class OutcomeCountersTest {
                 "FAILED"}) {
             assertThat(registry.get("wire.user.submissions").tag("outcome", outcome).counter().count()).as(outcome).isZero();
         }
+        for (String outcome : new String[] {"SETTLED", "REJECTED", "HELD_FOR_REVIEW", "DECLINED", "FAILED"}) {
+            assertThat(registry.get("wire.completion").tag("outcome", outcome).timer().count()).as(outcome).isZero();
+        }
     }
 }

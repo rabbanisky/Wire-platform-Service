@@ -160,6 +160,13 @@ public class WireStore {
         return wires.countDocuments(eq("status", status));
     }
 
+    /** When the oldest wire that has no final status yet was accepted. */
+    public Optional<Instant> oldestUnfinished() {
+        Document d = wires.find(in("status", WireModels.RECEIVED, WireModels.SUBMITTED, WireModels.PENDING_RETRY))
+                .sort(Sorts.ascending("created_at")).limit(1).first();
+        return Optional.ofNullable(d).map(x -> x.getDate("created_at").toInstant());
+    }
+
     /** One pod at a time runs the outbox, across both regions (shared database). */
     public boolean tryLock(String name, String owner, Instant now, Instant until) {
         try {

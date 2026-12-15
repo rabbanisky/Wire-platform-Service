@@ -72,6 +72,23 @@ class LedgerStreamerIT {
     }
 
     @Test
+    void aFailedPublishIsReportedAndTimedUntilOneSucceeds() throws Exception {
+        sink.down = true;
+        streamer.start();
+        waitFor(streamer::isStreaming);
+        assertThat(streamer.lastPublishFailed()).isFalse();
+        insert("HEALTH-1", Instant.now());
+        waitFor(streamer::lastPublishFailed);
+        assertThat(registry.get("wire.ledger.publish").tag("outcome", "error").timer().count()).isPositive();
+
+        sink.down = false;
+
+        waitFor(() -> sink.ids.contains("HEALTH-1"));
+        waitFor(() -> !streamer.lastPublishFailed());
+        assertThat(registry.get("wire.ledger.publish").tag("outcome", "success").timer().count()).isPositive();
+    }
+
+    @Test
     void lagGrowsWhileTheSinkIsDownAndClearsAfterwards() throws Exception {
         sink.down = true;
         streamer.start();
