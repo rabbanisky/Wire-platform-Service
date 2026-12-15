@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       mongo_reset:
-        description: "Recreate the (never initiated) MongoDB members, e.g. after changing their size. Refuses once the replica set exists."
+        description: "Recreate the (never initiated) MongoDB members, e.g. after changing their size. Refuses unless every member with a volume answers that it is in no replica set."
         type: boolean
         default: false
       platform:

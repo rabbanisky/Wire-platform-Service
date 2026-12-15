@@ -90,3 +90,5 @@ jobs:
         run: bash deploy/scripts/monitor_test.sh
       - name: MongoDB rollout tests
         run: bash deploy/scripts/mongo_up_test.sh
+      - name: Colour selection tests
+        run: bash deploy/scripts/pick_color_test.sh
